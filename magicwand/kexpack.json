@@ -1,0 +1,6 @@
+{
+  "name": "magicwand",
+  "version": "1.0.0",
+  "entry": "magicwand.kx",
+  "description": "Native Windows desktop apps for Kex: windows, labels, buttons, fields and message boxes"
+}

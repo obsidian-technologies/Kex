@@ -14,8 +14,12 @@ Source: "kex\target\release\kex.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; kexco web library and localhost backend
 Source: "kexco\kexco.kx"; DestDir: "{app}\kexco"; Flags: ignoreversion
 Source: "kexco\lib\*"; DestDir: "{app}\kexco\lib"; Flags: ignoreversion recursesubdirs createallsubdirs
+; magicwand native Windows app library
+Source: "magicwand\*"; DestDir: "{app}\magicwand"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Starter website
 Source: "examples\webapp\*"; DestDir: "{app}\examples\webapp"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Starter desktop app
+Source: "examples\desktop\*"; DestDir: "{app}\examples\desktop"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Protocol documentation
 Source: "docs\PROTOCOL.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 ; VS Code Extension Package

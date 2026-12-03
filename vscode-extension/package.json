@@ -4,6 +4,7 @@
   "description": "Syntax highlighting and language support for Kex (.kx)",
   "version": "1.0.0",
   "publisher": "click-for-games",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.60.0"
   },
@@ -21,6 +22,19 @@
       "language": "kex",
       "scopeName": "source.kx",
       "path": "./syntaxes/kex.tmLanguage.json"
+    }],
+    "themes": [{
+      "label": "Kex Colorwave",
+      "uiTheme": "vs-dark",
+      "path": "./themes/kex-color-theme.json"
     }]
-  }
+  },
+  "keywords": [
+    "kex",
+    "kx",
+    "language",
+    "syntax",
+    "native",
+    "windows"
+  ]
 }

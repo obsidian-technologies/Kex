@@ -1,0 +1,19 @@
+import "magicwand";
+
+let win = window("Magic Wand", 640, 420);
+
+let heading = label(win, "Hello from Kex", 24, 20, 560, 34);
+let prompt = label(win, "Your name", 24, 66, 560, 22);
+let name = field(win, "", 24, 92, 360, 30);
+let greet = button(win, "Greet", 396, 92, 120, 30);
+let reply = label(win, "Type a name and press Greet.", 24, 140, 560, 24);
+
+on_click(greet, () => {
+    let who = get_text(name);
+    if (who == "") {
+        who = "world";
+    }
+    set_text(reply, "Hello, " + who + "!");
+});
+
+run(win);

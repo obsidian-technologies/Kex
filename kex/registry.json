@@ -11,6 +11,15 @@
       "host": "lib/kexco.host.js",
       "license": "MIT",
       "homepage": "https://kex.dev/kexco"
+    },
+    {
+      "name": "magicwand",
+      "version": "1.0.0",
+      "description": "Native Windows desktop apps for Kex: windows, labels, buttons, fields and message boxes",
+      "source": "magicwand",
+      "entry": "magicwand.kx",
+      "license": "MIT",
+      "homepage": "https://kex.dev/magicwand"
     }
   ]
 }

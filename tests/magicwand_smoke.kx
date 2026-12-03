@@ -1,0 +1,22 @@
+import "magicwand";
+
+assert(magicwand_native == true, "magicwand should be native on Windows");
+assert(winapp_ready() == true, "winapp_ready should be true on Windows");
+
+let win = window("Magic Wand Smoke Test", 420, 240);
+let label_id = label(win, "Kex", 16, 16, 200, 24);
+let field_id = field(win, "hello", 16, 52, 240, 26);
+let button_id = button(win, "Go", 16, 92, 120, 30);
+
+on_click(button_id, () => {
+    set_text(label_id, get_text(field_id));
+});
+
+assert(get_text(field_id) == "hello", "field text should round trip");
+set_text(field_id, "wand");
+assert(get_text(field_id) == "wand", "field text should be editable");
+set_text(win, "Renamed");
+assert(get_text(win) == "Renamed", "window title should round trip");
+close(win);
+
+kxout("magicwand ok");

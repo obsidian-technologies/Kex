@@ -2,10 +2,12 @@ use crate::error::{error, expected, Signal};
 use crate::json::{self, Json};
 use crate::runtime::length_of;
 use crate::value::*;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 
 // ============================================================================
 // MODULE 6: BUILTIN STANDARD LIBRARY
@@ -431,11 +433,18 @@ pub fn format_spec(value: &KexValue, spec: &str) -> String {
 
 // ----- registry ------------------------------------------------------------
 
+fn index() -> &'static HashMap<&'static str, (&'static str, BuiltinImpl)> {
+    static INDEX: OnceLock<HashMap<&'static str, (&'static str, BuiltinImpl)>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        BUILTINS
+            .iter()
+            .map(|(name, _, f)| (*name, (*name, *f)))
+            .collect()
+    })
+}
+
 pub fn lookup(name: &str) -> Option<&'static str> {
-    BUILTINS
-        .iter()
-        .find(|(n, _, _)| *n == name)
-        .map(|(n, _, _)| *n)
+    index().get(name).map(|(canonical, _)| *canonical)
 }
 
 type BuiltinImpl = fn(&mut crate::runtime::Runtime, Vec<KexValue>) -> Result<KexValue, Signal>;
@@ -1580,6 +1589,56 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         Ok(KexValue::string(format!("{:016x}", fnv1a64(&arg(&a, 0).to_display()))))
     }),
 
+    // ---- magicwand native desktop apps
+    ("winapp_ready", "true when native Windows apps are available", |rt, a| {
+        crate::winapp::ready(rt, a)
+    }),
+    ("winapp_new", "create a native window and return its id", |rt, a| {
+        crate::winapp::new_window(rt, a)
+    }),
+    ("winapp_label", "add a text label to a window", |rt, a| {
+        crate::winapp::label(rt, a)
+    }),
+    ("winapp_button", "add a push button to a window", |rt, a| {
+        crate::winapp::button(rt, a)
+    }),
+    ("winapp_field", "add a single line text field to a window", |rt, a| {
+        crate::winapp::field(rt, a)
+    }),
+    ("winapp_multiline", "add a multiline text box to a window", |rt, a| {
+        crate::winapp::multiline(rt, a)
+    }),
+    ("winapp_checkbox", "add a checkbox to a window", |rt, a| {
+        crate::winapp::checkbox(rt, a)
+    }),
+    ("winapp_group", "add a group box to a window", |rt, a| {
+        crate::winapp::group(rt, a)
+    }),
+    ("winapp_on", "register a click handler for a control", |rt, a| {
+        crate::winapp::on_click(rt, a)
+    }),
+    ("winapp_set_text", "set the text of a control or window", |rt, a| {
+        crate::winapp::set_text(rt, a)
+    }),
+    ("winapp_get_text", "read the text of a control or window", |rt, a| {
+        crate::winapp::get_text(rt, a)
+    }),
+    ("winapp_set_title", "set a window title", |rt, a| {
+        crate::winapp::set_title(rt, a)
+    }),
+    ("winapp_show", "show a window without starting its loop", |rt, a| {
+        crate::winapp::show(rt, a)
+    }),
+    ("winapp_run", "show a window and run its message loop", |rt, a| {
+        crate::winapp::run(rt, a)
+    }),
+    ("winapp_close", "close a window", |rt, a| {
+        crate::winapp::close(rt, a)
+    }),
+    ("winapp_message", "open a native message box", |rt, a| {
+        crate::winapp::message(rt, a)
+    }),
+
     // ---- host bridge
     ("host", "call a kexco host function", |rt, a| {
         let name = match a.first() {
@@ -1633,8 +1692,8 @@ pub fn dispatch(
     name: &str,
     args: Vec<KexValue>,
 ) -> Result<KexValue, Signal> {
-    match BUILTINS.iter().find(|(n, _, _)| *n == name) {
-        Some((_, _, f)) => f(rt, args),
+    match index().get(name) {
+        Some((_, f)) => f(rt, args),
         None => Err(error(format!("'{}' is not a known builtin", name))),
     }
 }

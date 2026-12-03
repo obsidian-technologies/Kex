@@ -8,6 +8,7 @@ mod pack;
 mod parser;
 mod runtime;
 mod value;
+mod winapp;
 
 use error::Signal;
 use runtime::Runtime;
@@ -118,6 +119,26 @@ button { background: #4f8cff; border-color: #4f8cff; cursor: pointer; }
 pre { white-space: pre-wrap; color: #9de2b2; }
 "#;
 
+const APP_MAIN: &str = r#"import "magicwand";
+
+let win = window("My Kex App", 640, 420);
+
+let heading = label(win, "Hello from Kex", 24, 20, 560, 34);
+let name = field(win, "", 24, 92, 360, 30);
+let greet = button(win, "Greet", 396, 92, 120, 30);
+let reply = label(win, "Type a name and press Greet.", 24, 140, 560, 24);
+
+on_click(greet, () => {
+    let who = get_text(name);
+    if (who == "") {
+        who = "world";
+    }
+    set_text(reply, "Hello, " + who + "!");
+});
+
+run(win);
+"#;
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let code = match args.len() {
@@ -155,6 +176,7 @@ fn usage() {
     println!("  kex check <file.kx>        parse a script without running it");
     println!("  kex serve <file.kx>        run a web backend with KEX_PORT/KEX_HOST");
     println!("  kex new web <dir>          scaffold a starter website");
+    println!("  kex new app <dir>          scaffold a native Windows app");
     println!("  kex builtins               list the standard library");
     println!("  kex pack <subcommand>      manage kex libraries");
     println!("  kex version                print the version");
@@ -162,6 +184,7 @@ fn usage() {
     println!("{}EXAMPLES{}", COLOR_BOLD, COLOR_RESET);
     println!("  kex main.kx");
     println!("  kex new web my-site");
+    println!("  kex new app my-app");
     println!("  kex serve my-site/main.kx --port 8080");
     println!("  kex pack install kexco");
     println!("  kex pack list");
@@ -344,9 +367,16 @@ fn new_command(args: &[String]) -> i32 {
                 .unwrap_or_else(|| PathBuf::from("webapp"));
             scaffold_web(&directory)
         }
+        Some("app") | Some("windows") | Some("desktop") => {
+            let directory = args
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("app"));
+            scaffold_app(&directory)
+        }
         Some(other) => {
             eprintln!("{}kex new{} unknown template '{}'", COLOR_RED, COLOR_RESET, other);
-            eprintln!("available templates: web");
+            eprintln!("available templates: web, app");
             2
         }
     }
@@ -380,6 +410,53 @@ fn scaffold_web(directory: &Path) -> i32 {
 
     println!();
     println!("{}next{} kex serve {}/main.kx --port 8080", COLOR_DIM, COLOR_RESET, directory.display());
+    0
+}
+
+fn scaffold_app(directory: &Path) -> i32 {
+    if let Err(e) = fs::create_dir_all(directory) {
+        eprintln!(
+            "{}kex new{} could not create '{}': {}",
+            COLOR_RED,
+            COLOR_RESET,
+            directory.display(),
+            e
+        );
+        return 1;
+    }
+
+    let main = directory.join("main.kx");
+    if main.exists() {
+        println!(
+            "{}skipped{} {} (already exists)",
+            COLOR_YELLOW,
+            COLOR_RESET,
+            main.display()
+        );
+    } else {
+        match fs::write(&main, APP_MAIN) {
+            Ok(()) => println!("{}created{} {}", COLOR_GREEN, COLOR_RESET, main.display()),
+            Err(e) => {
+                eprintln!(
+                    "{}kex new{} could not write '{}': {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    main.display(),
+                    e
+                );
+                return 1;
+            }
+        }
+    }
+
+    println!();
+    println!("{}next{} kex pack install magicwand", COLOR_DIM, COLOR_RESET);
+    println!(
+        "{}then{} kex run {}/main.kx",
+        COLOR_DIM,
+        COLOR_RESET,
+        directory.display()
+    );
     0
 }
 

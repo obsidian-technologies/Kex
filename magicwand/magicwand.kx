@@ -1,0 +1,90 @@
+// ===========================================================================
+// magicwand.kx - native Windows desktop apps for Kex.
+//
+//   import "magicwand";
+//
+// Every function is a thin wrapper over the winapp_* builtins, which talk to
+// user32/gdi32 directly. No Node, no browser and no extra runtime.
+// ===========================================================================
+
+if (!winapp_ready()) {
+    error("magicwand: native Windows apps are only available on Windows");
+}
+
+export magicwand_version = "1.0.0";
+export magicwand_native = winapp_ready();
+
+// ---- windows --------------------------------------------------------------
+
+fn app(title, width, height) {
+    return winapp_new(title, width, height);
+}
+
+fn window(title, width, height) {
+    return winapp_new(title, width, height);
+}
+
+fn show(win) {
+    winapp_show(win);
+    return win;
+}
+
+fn run(win) {
+    return winapp_run(win);
+}
+
+fn close(win) {
+    winapp_close(win);
+    return win;
+}
+
+fn set_title(win, value) {
+    winapp_set_title(win, value);
+    return win;
+}
+
+// ---- controls -------------------------------------------------------------
+
+fn label(parent, value, x, y, width, height) {
+    return winapp_label(parent, value, x, y, width, height);
+}
+
+fn button(parent, value, x, y, width, height) {
+    return winapp_button(parent, value, x, y, width, height);
+}
+
+fn field(parent, value, x, y, width, height) {
+    return winapp_field(parent, value, x, y, width, height);
+}
+
+fn area(parent, value, x, y, width, height) {
+    return winapp_multiline(parent, value, x, y, width, height);
+}
+
+fn checkbox(parent, value, x, y, width, height) {
+    return winapp_checkbox(parent, value, x, y, width, height);
+}
+
+fn group(parent, value, x, y, width, height) {
+    return winapp_group(parent, value, x, y, width, height);
+}
+
+// ---- behaviour ------------------------------------------------------------
+
+fn on_click(control, handler) {
+    winapp_on(control, handler);
+    return control;
+}
+
+fn set_text(control, value) {
+    winapp_set_text(control, value);
+    return control;
+}
+
+fn get_text(control) {
+    return winapp_get_text(control);
+}
+
+fn message(title, body) {
+    return winapp_message(title, body);
+}
