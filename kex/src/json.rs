@@ -106,16 +106,25 @@ impl Json {
         p.skip_ws();
         let value = p.value()?;
         p.skip_ws();
+        if p.pos < p.chars.len() {
+            return Err(format!("unexpected trailing data at offset {}", p.pos));
+        }
         Ok(value)
     }
 }
 
 pub fn from_value(value: &KexValue) -> Json {
     match value {
-        KexValue::Null | KexValue::Error(_) | KexValue::Func(_) | KexValue::Builtin(_) => Json::Null,
+        KexValue::Null | KexValue::Error(_) | KexValue::Func(_) | KexValue::Builtin(_) => {
+            Json::Null
+        }
         KexValue::Boolean(b) => Json::Bool(*b),
         KexValue::Number(n) => {
-            if n.is_finite() { Json::Num(*n) } else { Json::Null }
+            if n.is_finite() {
+                Json::Num(*n)
+            } else {
+                Json::Null
+            }
         }
         KexValue::String(s) => Json::Str(s.clone()),
         KexValue::Array(items) => Json::Arr(items.iter().map(from_value).collect()),
@@ -255,12 +264,14 @@ impl JsonParser {
                         '"' => '"',
                         '\\' => '\\',
                         'u' => {
-                            let hex: String = self.chars[self.pos..(self.pos + 4).min(self.chars.len())]
+                            let hex: String = self.chars
+                                [self.pos..(self.pos + 4).min(self.chars.len())]
                                 .iter()
                                 .collect();
                             self.pos += 4;
                             char::from_u32(
-                                u32::from_str_radix(&hex, 16).map_err(|_| "bad \\u escape".to_string())?,
+                                u32::from_str_radix(&hex, 16)
+                                    .map_err(|_| "bad \\u escape".to_string())?,
                             )
                             .unwrap_or('\u{fffd}')
                         }

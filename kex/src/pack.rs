@@ -117,12 +117,7 @@ pub fn registry() -> Vec<Package> {
     for dir in registry_dirs() {
         let path = dir.join("registry.json");
         if let Ok(text) = fs::read_to_string(&path) {
-            push(
-                &text,
-                &dir.display().to_string(),
-                &mut packages,
-                &mut seen,
-            );
+            push(&text, &dir.display().to_string(), &mut packages, &mut seen);
         }
     }
     push(EMBEDDED_REGISTRY, "embedded", &mut packages, &mut seen);
@@ -163,10 +158,8 @@ fn resolve_source(spec: &str) -> Result<Source, String> {
     if as_path.is_absolute() {
         return Ok(classify(as_path));
     }
-    if spec.starts_with("./") || spec.starts_with("../") {
-        if as_path.exists() {
-            return Ok(classify(as_path));
-        }
+    if (spec.starts_with("./") || spec.starts_with("../")) && as_path.exists() {
+        return Ok(classify(as_path));
     }
     for dir in registry_dirs() {
         let candidate = dir.join(&as_path);
@@ -200,9 +193,8 @@ fn classify(path: PathBuf) -> Source {
 /// Entry points are guessed the way a person would: `<name>.kx`, `index.kx`,
 /// `main.kx`, `src/<name>.kx`, then any single top level `.kx` file.
 fn ad_hoc(spec: &str) -> Result<Package, String> {
-    let looks_remote = spec.starts_with("http://")
-        || spec.starts_with("https://")
-        || spec.starts_with("file://");
+    let looks_remote =
+        spec.starts_with("http://") || spec.starts_with("https://") || spec.starts_with("file://");
     let local = if let Some(rest) = spec.strip_prefix("file://") {
         Some(PathBuf::from(rest))
     } else if looks_remote {
@@ -380,9 +372,7 @@ pub fn install(name: &str) -> Result<PathBuf, String> {
             let listing = describe_dir(&staging);
             return Err(format!(
                 "'{}' installed but '{}' is missing. contents:\n  {}",
-                pkg.name,
-                pkg.entry,
-                listing
+                pkg.name, pkg.entry, listing
             ));
         }
     }
@@ -392,29 +382,18 @@ pub fn install(name: &str) -> Result<PathBuf, String> {
         ("version".into(), Json::Str(pkg.version.clone())),
         ("entry".into(), Json::Str(pkg.entry.clone())),
         ("host".into(), Json::Str(pkg.host.clone())),
-        (
-            "description".into(),
-            Json::Str(pkg.description.clone()),
-        ),
+        ("description".into(), Json::Str(pkg.description.clone())),
     ]);
-    fs::write(
-        staging.join("kexpack.json"),
-        manifest.stringify(),
-    )
-    .map_err(|e| format!("cannot write the manifest: {}", e))?;
+    fs::write(staging.join("kexpack.json"), manifest.stringify())
+        .map_err(|e| format!("cannot write the manifest: {}", e))?;
 
     let target = pkg.installed_dir();
     let _ = fs::remove_dir_all(&target);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::rename(&staging, &target).map_err(|e| {
-        format!(
-            "cannot move '{}' into place: {}",
-            staging.display(),
-            e
-        )
-    })?;
+    fs::rename(&staging, &target)
+        .map_err(|e| format!("cannot move '{}' into place: {}", staging.display(), e))?;
 
     Ok(target)
 }
@@ -499,14 +478,12 @@ pub fn installed() -> Vec<(String, String, String)> {
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|e| format!("cannot create '{}': {}", to.display(), e))?;
-    let entries = fs::read_dir(from)
-        .map_err(|e| format!("cannot read '{}': {}", from.display(), e))?;
+    let entries =
+        fs::read_dir(from).map_err(|e| format!("cannot read '{}': {}", from.display(), e))?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let target = to.join(entry.file_name());
-        let kind = entry
-            .file_type()
-            .map_err(|e| e.to_string())?;
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_dir() {
             copy_tree(&entry.path(), &target)?;
         } else if kind.is_file() {
@@ -532,9 +509,15 @@ fn extract(archive: &Path, into: &Path) -> Result<(), String> {
     if !archive.is_file() {
         return Err(format!("'{}' is not a file", archive.display()));
     }
-    let mut attempts: Vec<(&str, Vec<String>)> = vec![
-        ("tar", vec!["-xf".into(), archive.display().to_string(), "-C".into(), into.display().to_string()]),
-    ];
+    let mut attempts: Vec<(&str, Vec<String>)> = vec![(
+        "tar",
+        vec![
+            "-xf".into(),
+            archive.display().to_string(),
+            "-C".into(),
+            into.display().to_string(),
+        ],
+    )];
     if cfg!(target_os = "windows") {
         attempts.push((
             "powershell",
@@ -569,7 +552,7 @@ fn extract(archive: &Path, into: &Path) -> Result<(), String> {
                 last = format!(
                     "{} failed: {}",
                     program,
-                    String::from_utf8_lossy(&out.stderr).trim().to_string()
+                    String::from_utf8_lossy(&out.stderr).trim()
                 )
             }
             Err(e) => last = format!("{} could not run: {}", program, e),

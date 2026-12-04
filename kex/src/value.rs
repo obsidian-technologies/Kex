@@ -72,7 +72,7 @@ impl RangeVal {
         }
     }
 
-    pub fn to_array(&self) -> Vec<KexValue> {
+    pub fn to_array(self) -> Vec<KexValue> {
         let mut out = Vec::with_capacity(self.len());
         let mut current = self.start;
         for _ in 0..self.len() {
@@ -252,12 +252,7 @@ pub fn format_number(n: f64) -> String {
     if n == n.trunc() && n.abs() < 1e15 {
         format!("{}", n as i64)
     } else {
-        let s = format!("{}", n);
-        if s.contains('.') || s.contains('e') {
-            s
-        } else {
-            s
-        }
+        format!("{}", n)
     }
 }
 

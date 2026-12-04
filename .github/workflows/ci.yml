@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path kex/Cargo.toml -- --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path kex/Cargo.toml -- -D warnings
+
+      - name: Rust unit tests
+        run: cargo test --manifest-path kex/Cargo.toml
+
+      - name: Build release engine
+        run: cargo build --release --manifest-path kex/Cargo.toml
+
+      - name: Install Node.js for kexco
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate all Kex files
+        run: cargo run --release --manifest-path kex/Cargo.toml -- build .
+
+      - name: Check Kex formatting
+        run: cargo run --release --manifest-path kex/Cargo.toml -- fmt --check .
+
+      - name: Run Kex tests (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cargo run --release --manifest-path kex/Cargo.toml -- test tests
+
+      - name: Run Kex tests (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cargo run --release --manifest-path kex/Cargo.toml -- tests/language_features.kx
+          cargo run --release --manifest-path kex/Cargo.toml -- tests/stdlib.kx
+          cargo run --release --manifest-path kex/Cargo.toml -- tests/kexco_dom.kx
+          cargo run --release --manifest-path kex/Cargo.toml -- tests/kexco_state.kx
+          cargo run --release --manifest-path kex/Cargo.toml -- tests/kexco_server.kx
+
+  installer:
+    name: Windows installer
+    runs-on: windows-latest
+    needs: rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release engine
+        run: cargo build --release --manifest-path kex/Cargo.toml
+
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" installer\kex.nsi
+          if (-not (Test-Path "Output\KexSetup-NSIS.exe")) { throw "Installer was not produced" }
+
+      - name: Verify installer version metadata
+        shell: pwsh
+        run: |
+          $info = (Get-Item "Output\KexSetup-NSIS.exe").VersionInfo
+          if ($info.ProductVersion -ne "1.0.0") { throw "Unexpected installer version: $($info.ProductVersion)" }
+          $info | Select-Object ProductName, ProductVersion, FileVersion, CompanyName
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: kex-windows-installer
+          path: Output/KexSetup-NSIS.exe
+          if-no-files-found: error
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: kex-windows-engine
+          path: kex/target/release/kex.exe
+          if-no-files-found: error

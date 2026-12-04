@@ -174,6 +174,9 @@ fn usage() {
     println!("  kex <file.kx>              run a script");
     println!("  kex run <file.kx>          run a script");
     println!("  kex check <file.kx>        parse a script without running it");
+    println!("  kex build [path]           validate every .kx file in a script or project");
+    println!("  kex test [path]            run .kx test scripts and report a summary");
+    println!("  kex fmt [--check] [path]   apply conservative whitespace formatting");
     println!("  kex serve <file.kx>        run a web backend with KEX_PORT/KEX_HOST");
     println!("  kex new web <dir>          scaffold a starter website");
     println!("  kex new app <dir>          scaffold a native Windows app");
@@ -211,6 +214,9 @@ fn dispatch(args: &[String]) -> i32 {
                 2
             }
         },
+        "build" => build_command(&args[1..]),
+        "test" => test_command(&args[1..]),
+        "fmt" | "format" => fmt_command(&args[1..]),
         "builtins" | "stdlib" => {
             list_builtins();
             0
@@ -241,7 +247,10 @@ fn check_script(path: &Path) -> i32 {
         Err(e) => {
             eprintln!(
                 "{}Kex Error{}: cannot read '{}': {}",
-                COLOR_RED, COLOR_RESET, path.display(), e
+                COLOR_RED,
+                COLOR_RESET,
+                path.display(),
+                e
             );
             return 1;
         }
@@ -251,7 +260,9 @@ fn check_script(path: &Path) -> i32 {
         Ok(()) => {
             println!(
                 "{}ok{} {} parses cleanly",
-                COLOR_GREEN, COLOR_RESET, path.display()
+                COLOR_GREEN,
+                COLOR_RESET,
+                path.display()
             );
             0
         }
@@ -263,6 +274,450 @@ fn check_script(path: &Path) -> i32 {
             1
         }
     }
+}
+
+fn collect_kx_files(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+    if path.is_file() {
+        if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("kx"))
+            .unwrap_or(false)
+        {
+            files.push(path.to_path_buf());
+        }
+        return Ok(());
+    }
+    if !path.is_dir() {
+        return Err(format!("cannot find '{}'", path.display()));
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(path)
+        .map_err(|e| format!("cannot read '{}': {}", path.display(), e))?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    for entry in entries {
+        if entry.is_dir() {
+            let skip = entry
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| {
+                    matches!(
+                        name,
+                        "target" | ".git" | "node_modules" | "Output" | ".vscode"
+                    )
+                })
+                .unwrap_or(false);
+            if !skip {
+                collect_kx_files(&entry, files)?;
+            }
+        } else {
+            collect_kx_files(&entry, files)?;
+        }
+    }
+    Ok(())
+}
+
+fn build_command(args: &[String]) -> i32 {
+    let target = args
+        .first()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let mut files = Vec::new();
+    if let Err(e) = collect_kx_files(&target, &mut files) {
+        eprintln!("{}kex build{}: {}", COLOR_RED, COLOR_RESET, e);
+        return 2;
+    }
+    if files.is_empty() {
+        eprintln!(
+            "{}kex build{}: no .kx files found under '{}'",
+            COLOR_RED,
+            COLOR_RESET,
+            target.display()
+        );
+        return 2;
+    }
+
+    let mut failures = 0;
+    for file in &files {
+        let source = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => {
+                failures += 1;
+                eprintln!(
+                    "{}error{} {}: cannot read file: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    e
+                );
+                continue;
+            }
+        };
+        let mut rt = Runtime::new();
+        match rt.check_source(&source) {
+            Ok(()) => {
+                println!("{}ok{} {}", COLOR_GREEN, COLOR_RESET, file.display());
+            }
+            Err(e) => {
+                failures += 1;
+                eprintln!(
+                    "{}error{} {}:{}:{}: {}: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    e.line,
+                    e.col,
+                    e.phase,
+                    e.message
+                );
+            }
+        }
+    }
+
+    println!();
+    if failures == 0 {
+        println!(
+            "{}build ok{} {} file(s) validated",
+            COLOR_GREEN,
+            COLOR_RESET,
+            files.len()
+        );
+        0
+    } else {
+        eprintln!(
+            "{}build failed{} {} of {} file(s) reported errors",
+            COLOR_RED,
+            COLOR_RESET,
+            failures,
+            files.len()
+        );
+        1
+    }
+}
+
+fn test_command(args: &[String]) -> i32 {
+    let target = args.first().map(PathBuf::from).unwrap_or_else(|| {
+        if Path::new("tests").is_dir() {
+            PathBuf::from("tests")
+        } else {
+            PathBuf::from(".")
+        }
+    });
+    let mut files = Vec::new();
+    if let Err(e) = collect_kx_files(&target, &mut files) {
+        eprintln!("{}kex test{}: {}", COLOR_RED, COLOR_RESET, e);
+        return 2;
+    }
+    if files.is_empty() {
+        eprintln!(
+            "{}kex test{}: no .kx files found under '{}'",
+            COLOR_RED,
+            COLOR_RESET,
+            target.display()
+        );
+        return 2;
+    }
+
+    let mut passed = 0;
+    let mut failed = 0;
+    for file in &files {
+        let source = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => {
+                failed += 1;
+                eprintln!(
+                    "{}FAIL{} {}: cannot read file: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    e
+                );
+                continue;
+            }
+        };
+        let mut rt = Runtime::new();
+        rt.script_dir = fs::canonicalize(file)
+            .ok()
+            .and_then(|full| full.parent().map(|parent| parent.to_path_buf()))
+            .unwrap_or_else(|| {
+                file.parent()
+                    .map(|parent| parent.to_path_buf())
+                    .unwrap_or_else(|| PathBuf::from("."))
+            });
+        rt.host = host::attach(&host_search_dirs(&rt.script_dir));
+        match rt.run_source(&source) {
+            Ok(_) | Err(Signal::Exit(0)) => {
+                passed += 1;
+                println!("{}ok{} {}", COLOR_GREEN, COLOR_RESET, file.display());
+            }
+            Err(Signal::Exit(code)) => {
+                failed += 1;
+                eprintln!(
+                    "{}FAIL{} {}: exited with code {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    code
+                );
+            }
+            Err(signal) => {
+                failed += 1;
+                eprintln!(
+                    "{}FAIL{} {}: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    signal.message()
+                );
+            }
+        }
+    }
+
+    println!();
+    println!(
+        "{} passed, {} failed, {} total",
+        passed,
+        failed,
+        passed + failed
+    );
+    if failed == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+fn fmt_command(args: &[String]) -> i32 {
+    let mut check_only = false;
+    let mut targets: Vec<PathBuf> = Vec::new();
+    for arg in args {
+        if arg == "--check" {
+            check_only = true;
+        } else if arg.starts_with('-') {
+            eprintln!(
+                "{}kex fmt{}: unknown option '{}'",
+                COLOR_RED, COLOR_RESET, arg
+            );
+            return 2;
+        } else {
+            targets.push(PathBuf::from(arg));
+        }
+    }
+    if targets.is_empty() {
+        targets.push(PathBuf::from("."));
+    }
+
+    let mut files = Vec::new();
+    for target in &targets {
+        if let Err(e) = collect_kx_files(target, &mut files) {
+            eprintln!("{}kex fmt{}: {}", COLOR_RED, COLOR_RESET, e);
+            return 2;
+        }
+    }
+    files.sort();
+    files.dedup();
+    if files.is_empty() {
+        eprintln!("{}kex fmt{}: no .kx files found", COLOR_RED, COLOR_RESET);
+        return 2;
+    }
+
+    let mut changed = 0;
+    for file in &files {
+        let source = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => {
+                eprintln!(
+                    "{}kex fmt{}: cannot read '{}': {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    file.display(),
+                    e
+                );
+                return 1;
+            }
+        };
+        let formatted = format_source(&source);
+        if formatted == source {
+            continue;
+        }
+        changed += 1;
+        if check_only {
+            println!(
+                "{}needs formatting{} {}",
+                COLOR_YELLOW,
+                COLOR_RESET,
+                file.display()
+            );
+        } else {
+            match fs::write(file, formatted) {
+                Ok(()) => println!("{}formatted{} {}", COLOR_GREEN, COLOR_RESET, file.display()),
+                Err(e) => {
+                    eprintln!(
+                        "{}kex fmt{}: cannot write '{}': {}",
+                        COLOR_RED,
+                        COLOR_RESET,
+                        file.display(),
+                        e
+                    );
+                    return 1;
+                }
+            }
+        }
+    }
+
+    if check_only {
+        if changed == 0 {
+            println!(
+                "{}format ok{} {} file(s) checked",
+                COLOR_GREEN,
+                COLOR_RESET,
+                files.len()
+            );
+            0
+        } else {
+            eprintln!(
+                "{}format needed{} {} of {} file(s)",
+                COLOR_RED,
+                COLOR_RESET,
+                changed,
+                files.len()
+            );
+            1
+        }
+    } else {
+        println!(
+            "{}format done{} {} file(s) changed, {} file(s) checked",
+            COLOR_GREEN,
+            COLOR_RESET,
+            changed,
+            files.len()
+        );
+        0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum FmtState {
+    Normal,
+    LineComment,
+    BlockComment,
+    Single,
+    Double,
+    Backtick,
+    Escape,
+}
+
+struct FmtScanner {
+    state: FmtState,
+    escaped_from: FmtState,
+}
+
+impl FmtScanner {
+    fn new() -> Self {
+        FmtScanner {
+            state: FmtState::Normal,
+            escaped_from: FmtState::Normal,
+        }
+    }
+
+    fn scan_line(&mut self, line: &str) {
+        let chars: Vec<char> = line.chars().collect();
+        let mut index = 0;
+        while index < chars.len() {
+            let ch = chars[index];
+            match self.state {
+                FmtState::Normal => {
+                    if ch == '/' && chars.get(index + 1) == Some(&'/') {
+                        self.state = FmtState::LineComment;
+                        break;
+                    } else if ch == '/' && chars.get(index + 1) == Some(&'*') {
+                        self.state = FmtState::BlockComment;
+                        index += 2;
+                        continue;
+                    } else if ch == '\'' {
+                        self.state = FmtState::Single;
+                    } else if ch == '"' {
+                        self.state = FmtState::Double;
+                    } else if ch == '`' {
+                        self.state = FmtState::Backtick;
+                    }
+                }
+                FmtState::Single => {
+                    if ch == '\\' {
+                        self.escaped_from = FmtState::Single;
+                        self.state = FmtState::Escape;
+                    } else if ch == '\'' {
+                        self.state = FmtState::Normal;
+                    }
+                }
+                FmtState::Double => {
+                    if ch == '\\' {
+                        self.escaped_from = FmtState::Double;
+                        self.state = FmtState::Escape;
+                    } else if ch == '"' {
+                        self.state = FmtState::Normal;
+                    }
+                }
+                FmtState::Backtick => {
+                    if ch == '\\' {
+                        self.escaped_from = FmtState::Backtick;
+                        self.state = FmtState::Escape;
+                    } else if ch == '`' {
+                        self.state = FmtState::Normal;
+                    }
+                }
+                FmtState::Escape => {
+                    self.state = self.escaped_from;
+                }
+                FmtState::BlockComment => {
+                    if ch == '*' && chars.get(index + 1) == Some(&'/') {
+                        self.state = FmtState::Normal;
+                        index += 2;
+                        continue;
+                    }
+                }
+                FmtState::LineComment => break,
+            }
+            index += 1;
+        }
+
+        if self.state == FmtState::LineComment {
+            self.state = FmtState::Normal;
+        }
+    }
+
+    fn can_trim(&self) -> bool {
+        !matches!(
+            self.state,
+            FmtState::Single | FmtState::Double | FmtState::Backtick | FmtState::Escape
+        )
+    }
+}
+
+fn format_source(source: &str) -> String {
+    let crlf = source.contains("\r\n");
+    let mut scanner = FmtScanner::new();
+    let mut lines: Vec<String> = Vec::new();
+    for raw in source.split('\n') {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        scanner.scan_line(line);
+        let trimmed = if scanner.can_trim() {
+            line.trim_end_matches([' ', '\t'])
+        } else {
+            line
+        };
+        lines.push(trimmed.to_string());
+    }
+    while lines.last().map(|line| line.is_empty()).unwrap_or(false) {
+        lines.pop();
+    }
+    let mut out = lines.join(if crlf { "\r\n" } else { "\n" });
+    if !out.is_empty() {
+        out.push_str(if crlf { "\r\n" } else { "\n" });
+    }
+    out
 }
 
 fn serve_command(args: &[String]) -> i32 {
@@ -289,7 +744,10 @@ fn serve_command(args: &[String]) -> i32 {
                 "--port" | "-p" => {
                     index += 1;
                     let Some(value) = args.get(index) else {
-                        eprintln!("{}kex serve{} --port expects a number", COLOR_RED, COLOR_RESET);
+                        eprintln!(
+                            "{}kex serve{} --port expects a number",
+                            COLOR_RED, COLOR_RESET
+                        );
                         return 2;
                     };
                     port = value.clone();
@@ -297,7 +755,10 @@ fn serve_command(args: &[String]) -> i32 {
                 "--host" | "-H" => {
                     index += 1;
                     let Some(value) = args.get(index) else {
-                        eprintln!("{}kex serve{} --host expects an address", COLOR_RED, COLOR_RESET);
+                        eprintln!(
+                            "{}kex serve{} --host expects an address",
+                            COLOR_RED, COLOR_RESET
+                        );
                         return 2;
                     };
                     bind = value.clone();
@@ -305,13 +766,19 @@ fn serve_command(args: &[String]) -> i32 {
                 "--root" => {
                     index += 1;
                     let Some(value) = args.get(index) else {
-                        eprintln!("{}kex serve{} --root expects a directory", COLOR_RED, COLOR_RESET);
+                        eprintln!(
+                            "{}kex serve{} --root expects a directory",
+                            COLOR_RED, COLOR_RESET
+                        );
                         return 2;
                     };
                     root = Some(PathBuf::from(value));
                 }
                 other => {
-                    eprintln!("{}kex serve{} unknown option '{}'", COLOR_RED, COLOR_RESET, other);
+                    eprintln!(
+                        "{}kex serve{} unknown option '{}'",
+                        COLOR_RED, COLOR_RESET, other
+                    );
                     return 2;
                 }
             }
@@ -375,7 +842,10 @@ fn new_command(args: &[String]) -> i32 {
             scaffold_app(&directory)
         }
         Some(other) => {
-            eprintln!("{}kex new{} unknown template '{}'", COLOR_RED, COLOR_RESET, other);
+            eprintln!(
+                "{}kex new{} unknown template '{}'",
+                COLOR_RED, COLOR_RESET, other
+            );
             eprintln!("available templates: web, app");
             2
         }
@@ -385,7 +855,13 @@ fn new_command(args: &[String]) -> i32 {
 fn scaffold_web(directory: &Path) -> i32 {
     let public = directory.join("public");
     if let Err(e) = fs::create_dir_all(&public) {
-        eprintln!("{}kex new{} could not create '{}': {}", COLOR_RED, COLOR_RESET, public.display(), e);
+        eprintln!(
+            "{}kex new{} could not create '{}': {}",
+            COLOR_RED,
+            COLOR_RESET,
+            public.display(),
+            e
+        );
         return 1;
     }
 
@@ -396,12 +872,23 @@ fn scaffold_web(directory: &Path) -> i32 {
     ];
     for (path, contents) in files {
         if path.exists() {
-            println!("{}skipped{} {} (already exists)", COLOR_YELLOW, COLOR_RESET, path.display());
+            println!(
+                "{}skipped{} {} (already exists)",
+                COLOR_YELLOW,
+                COLOR_RESET,
+                path.display()
+            );
         } else {
             match fs::write(&path, contents) {
                 Ok(()) => println!("{}created{} {}", COLOR_GREEN, COLOR_RESET, path.display()),
                 Err(e) => {
-                    eprintln!("{}kex new{} could not write '{}': {}", COLOR_RED, COLOR_RESET, path.display(), e);
+                    eprintln!(
+                        "{}kex new{} could not write '{}': {}",
+                        COLOR_RED,
+                        COLOR_RESET,
+                        path.display(),
+                        e
+                    );
                     return 1;
                 }
             }
@@ -409,7 +896,12 @@ fn scaffold_web(directory: &Path) -> i32 {
     }
 
     println!();
-    println!("{}next{} kex serve {}/main.kx --port 8080", COLOR_DIM, COLOR_RESET, directory.display());
+    println!(
+        "{}next{} kex serve {}/main.kx --port 8080",
+        COLOR_DIM,
+        COLOR_RESET,
+        directory.display()
+    );
     0
 }
 
@@ -450,7 +942,10 @@ fn scaffold_app(directory: &Path) -> i32 {
     }
 
     println!();
-    println!("{}next{} kex pack install magicwand", COLOR_DIM, COLOR_RESET);
+    println!(
+        "{}next{} kex pack install magicwand",
+        COLOR_DIM, COLOR_RESET
+    );
     println!(
         "{}then{} kex run {}/main.kx",
         COLOR_DIM,
@@ -465,18 +960,21 @@ fn list_builtins() {
     let width = list.iter().map(|(n, _)| n.len()).max().unwrap_or(0);
     for (name, description) in &list {
         println!(
-            "  {}{}{}  {}{}",
+            "  {}{:<width$}{}  {}{}",
             COLOR_GREEN,
-            format!("{:width$}", name, width = width),
+            name,
             COLOR_RESET,
             COLOR_DIM,
-            description
+            description,
+            width = width
         );
     }
     println!();
     println!(
         "{} {} builtins, plus method syntax on strings, arrays and objects{}",
-        COLOR_DIM, list.len(), COLOR_RESET
+        COLOR_DIM,
+        list.len(),
+        COLOR_RESET
     );
 }
 
@@ -517,36 +1015,38 @@ fn run_script(path: &Path) -> i32 {
 
     match rt.run_source(&source) {
         Ok(code) => code,
-        Err(signal) => {
-            match signal {
-                Signal::Exit(code) => code,
-                Signal::Error(value) => {
-                    eprintln!(
-                        "{}Kex Runtime Error{}: {}",
-                        COLOR_RED,
-                        COLOR_RESET,
-                        value.to_display()
-                    );
-                    1
-                }
-                other => {
-                    eprintln!(
-                        "{}Kex Runtime Error{}: {}",
-                        COLOR_RED,
-                        COLOR_RESET,
-                        other.message()
-                    );
-                    1
-                }
+        Err(signal) => match signal {
+            Signal::Exit(code) => code,
+            Signal::Error(value) => {
+                eprintln!(
+                    "{}Kex Runtime Error{} in {}: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    path.display(),
+                    value.to_display()
+                );
+                1
             }
-        }
+            other => {
+                eprintln!(
+                    "{}Kex Runtime Error{} in {}: {}",
+                    COLOR_RED,
+                    COLOR_RESET,
+                    path.display(),
+                    other.message()
+                );
+                1
+            }
+        },
     }
 }
 
 fn host_search_dirs(script_dir: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![script_dir.to_path_buf(), script_dir.join("kexco")];
     for ancestor in script_dir.ancestors().skip(1) {
-        if ancestor.file_name().is_none() { break; }
+        if ancestor.file_name().is_none() {
+            break;
+        }
         dirs.push(ancestor.to_path_buf());
         dirs.push(ancestor.join("kexco"));
     }
@@ -554,7 +1054,9 @@ fn host_search_dirs(script_dir: &Path) -> Vec<PathBuf> {
         dirs.push(current.clone());
         dirs.push(current.join("kexco"));
         for ancestor in current.ancestors().skip(1) {
-            if ancestor.file_name().is_none() { break; }
+            if ancestor.file_name().is_none() {
+                break;
+            }
             dirs.push(ancestor.to_path_buf());
             dirs.push(ancestor.join("kexco"));
         }
@@ -591,7 +1093,10 @@ fn pack_command(args: &[String]) -> i32 {
                 Ok(dir) => {
                     println!(
                         "{}installed{} {} -> {}",
-                        COLOR_GREEN, COLOR_RESET, name, dir.display()
+                        COLOR_GREEN,
+                        COLOR_RESET,
+                        name,
+                        dir.display()
                     );
                     let entry = dir.join(
                         pack::find(name)
@@ -621,10 +1126,7 @@ fn pack_command(args: &[String]) -> i32 {
                     pack::pack_dir().display(),
                     COLOR_RESET
                 );
-                println!(
-                    "{}try{} kex pack install kexco",
-                    COLOR_DIM, COLOR_RESET
-                );
+                println!("{}try{} kex pack install kexco", COLOR_DIM, COLOR_RESET);
                 return 0;
             }
             println!(
@@ -643,7 +1145,10 @@ fn pack_command(args: &[String]) -> i32 {
         }
         Some("info") | Some("show") => {
             let Some(name) = args.get(1) else {
-                eprintln!("{}kex pack info{} expects a package name", COLOR_RED, COLOR_RESET);
+                eprintln!(
+                    "{}kex pack info{} expects a package name",
+                    COLOR_RED, COLOR_RESET
+                );
                 return 2;
             };
             match pack::find(name) {
@@ -668,14 +1173,20 @@ fn pack_command(args: &[String]) -> i32 {
                     0
                 }
                 None => {
-                    eprintln!("{}'{}' is not in any registry{}", COLOR_RED, name, COLOR_RESET);
+                    eprintln!(
+                        "{}'{}' is not in any registry{}",
+                        COLOR_RED, name, COLOR_RESET
+                    );
                     1
                 }
             }
         }
         Some("remove") | Some("uninstall") | Some("rm") => {
             let Some(name) = args.get(1) else {
-                eprintln!("{}kex pack remove{} expects a package name", COLOR_RED, COLOR_RESET);
+                eprintln!(
+                    "{}kex pack remove{} expects a package name",
+                    COLOR_RED, COLOR_RESET
+                );
                 return 2;
             };
             match pack::remove(name) {
@@ -695,7 +1206,13 @@ fn pack_command(args: &[String]) -> i32 {
                 for pkg in pack::registry() {
                     println!(
                         "  {}{:<12}{} {:<8} {}{}{}",
-                        COLOR_GREEN, pkg.name, COLOR_RESET, pkg.version, COLOR_DIM, pkg.description, COLOR_RESET
+                        COLOR_GREEN,
+                        pkg.name,
+                        COLOR_RESET,
+                        pkg.version,
+                        COLOR_DIM,
+                        pkg.description,
+                        COLOR_RESET
                     );
                 }
                 return 0;
@@ -713,7 +1230,10 @@ fn pack_command(args: &[String]) -> i32 {
             }
         }
         Some("search") => {
-            let needle = args.get(1).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            let needle = args
+                .get(1)
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
             let matches: Vec<_> = pack::registry()
                 .into_iter()
                 .filter(|p| {
@@ -729,7 +1249,13 @@ fn pack_command(args: &[String]) -> i32 {
             for pkg in matches {
                 println!(
                     "  {}{:<12}{} {:<8} {}{}{}",
-                    COLOR_GREEN, pkg.name, COLOR_RESET, pkg.version, COLOR_DIM, pkg.description, COLOR_RESET
+                    COLOR_GREEN,
+                    pkg.name,
+                    COLOR_RESET,
+                    pkg.version,
+                    COLOR_DIM,
+                    pkg.description,
+                    COLOR_RESET
                 );
             }
             0
@@ -747,7 +1273,12 @@ fn pack_command(args: &[String]) -> i32 {
             rt.host = host::attach(&host_search_dirs(Path::new(".")));
             match &rt.host {
                 Some(bridge) => {
-                    println!("{}host attached{} via {}", COLOR_GREEN, COLOR_RESET, bridge.script().display());
+                    println!(
+                        "{}host attached{} via {}",
+                        COLOR_GREEN,
+                        COLOR_RESET,
+                        bridge.script().display()
+                    );
                     0
                 }
                 None => {
@@ -771,5 +1302,84 @@ fn pack_command(args: &[String]) -> i32 {
             println!("{}", pack::help());
             2
         }
+    }
+}
+
+// ============================================================================
+// TESTS
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::Json;
+    use crate::value::KexValue;
+
+    fn run(source: &str) -> Runtime {
+        let mut rt = Runtime::new();
+        rt.run_source(source).expect("source should run");
+        rt
+    }
+
+    #[test]
+    fn arithmetic_and_variables() {
+        let rt = run("let x = 2 + 3 * 4; x = x + 1;");
+        assert_eq!(rt.get_var("x"), KexValue::Number(15.0));
+    }
+
+    #[test]
+    fn functions_and_closures() {
+        let rt = run("fn make(n) { return (x) => x + n; }
+             let add = make(5);
+             let result = add(3);");
+        assert_eq!(rt.get_var("result"), KexValue::Number(8.0));
+    }
+
+    #[test]
+    fn collections_and_methods() {
+        let rt = run("let a = [1, 2]; a.push(3);
+             let o = { a: 1 };
+             let value = a[2] + o.a;");
+        assert_eq!(rt.get_var("value"), KexValue::Number(4.0));
+    }
+
+    #[test]
+    fn runtime_errors_report_a_line() {
+        let mut rt = Runtime::new();
+        let err = rt
+            .run_source("let x = 1;\nundefined_fn();")
+            .expect_err("call should fail");
+        assert!(err.message().contains("line 2"), "got {}", err.message());
+    }
+
+    #[test]
+    fn checker_reports_a_location() {
+        let err = Runtime::new()
+            .check_source("let = ;")
+            .expect_err("invalid source should fail");
+        assert!(err.line >= 1);
+        assert!(!err.message.is_empty());
+    }
+
+    #[test]
+    fn json_rejects_trailing_data() {
+        assert!(Json::parse("{}").is_ok());
+        assert!(Json::parse("{} trailing").is_err());
+    }
+
+    #[test]
+    fn formatter_trims_code_but_not_strings() {
+        let source = r#"let x = 1;   
+let s = `a   
+b   `;  
+"#;
+        let formatted = format_source(source);
+        assert_eq!(
+            formatted,
+            r#"let x = 1;
+let s = `a   
+b   `;
+"#
+        );
     }
 }

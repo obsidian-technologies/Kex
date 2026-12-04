@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release artifacts
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Verify formatting
+        run: cargo fmt --manifest-path kex/Cargo.toml -- --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path kex/Cargo.toml -- -D warnings
+
+      - name: Test
+        run: cargo test --manifest-path kex/Cargo.toml
+
+      - name: Build release engine
+        run: cargo build --release --manifest-path kex/Cargo.toml
+
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" installer\kex.nsi
+          if (-not (Test-Path "Output\KexSetup-NSIS.exe")) { throw "Installer was not produced" }
+
+      - name: Package engine
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "kex\target\release\kex.exe" -DestinationPath "Output\kex-1.0.0-windows-x64.zip" -Force
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Output/KexSetup-NSIS.exe
+            Output/kex-1.0.0-windows-x64.zip
+          generate_release_notes: true

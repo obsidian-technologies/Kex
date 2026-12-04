@@ -212,9 +212,10 @@ fn keyword_name(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::Semicolon => ";",
         TokenKind::Colon => ":",
         TokenKind::Eof => "end of file",
-        TokenKind::Identifier(_) | TokenKind::Number(_) | TokenKind::Str(_) | TokenKind::StrTemplate(_) => {
-            return None
-        }
+        TokenKind::Identifier(_)
+        | TokenKind::Number(_)
+        | TokenKind::Str(_)
+        | TokenKind::StrTemplate(_) => return None,
     })
 }
 
@@ -491,7 +492,11 @@ impl<'a> Lexer<'a> {
                     if self.peek_at(&chars, 0) == '=' {
                         self.bump(&chars);
                     }
-                    tokens.push(Token { kind: TokenKind::Caret, line, col });
+                    tokens.push(Token {
+                        kind: TokenKind::Caret,
+                        line,
+                        col,
+                    });
                 }
                 '?' => {
                     self.bump(&chars);
@@ -626,7 +631,8 @@ impl<'a> Lexer<'a> {
                 self.bump(chars);
                 let digits_start = self.pos;
                 while self.pos < chars.len()
-                    && (self.peek_at(chars, 0).is_ascii_alphanumeric() || self.peek_at(chars, 0) == '_')
+                    && (self.peek_at(chars, 0).is_ascii_alphanumeric()
+                        || self.peek_at(chars, 0) == '_')
                 {
                     self.bump(chars);
                 }
@@ -634,14 +640,16 @@ impl<'a> Lexer<'a> {
                     .iter()
                     .filter(|c| **c != '_')
                     .collect();
-                return i64::from_str_radix(&raw, radix).map(|v| v as f64).map_err(|_| {
-                    KexError::new(
-                        "Lexer",
-                        line,
-                        col,
-                        format!("invalid base-{} literal '{}'", radix, raw),
-                    )
-                });
+                return i64::from_str_radix(&raw, radix)
+                    .map(|v| v as f64)
+                    .map_err(|_| {
+                        KexError::new(
+                            "Lexer",
+                            line,
+                            col,
+                            format!("invalid base-{} literal '{}'", radix, raw),
+                        )
+                    });
             }
         }
 
@@ -661,7 +669,8 @@ impl<'a> Lexer<'a> {
                 self.bump(chars);
             } else if (c == 'e' || c == 'E') && !seen_exp {
                 let next = self.peek_at(chars, 1);
-                if next.is_ascii_digit() || ((next == '+' || next == '-') && self.peek_at(chars, 2).is_ascii_digit())
+                if next.is_ascii_digit()
+                    || ((next == '+' || next == '-') && self.peek_at(chars, 2).is_ascii_digit())
                 {
                     seen_exp = true;
                     self.bump(chars);
@@ -680,9 +689,8 @@ impl<'a> Lexer<'a> {
             .iter()
             .filter(|c| **c != '_')
             .collect();
-        raw.parse::<f64>().map_err(|_| {
-            KexError::new("Lexer", line, col, format!("invalid number '{}'", raw))
-        })
+        raw.parse::<f64>()
+            .map_err(|_| KexError::new("Lexer", line, col, format!("invalid number '{}'", raw)))
     }
 
     /// Reads a quoted string. `\\{` escapes a literal brace; `{ ... }` embeds code

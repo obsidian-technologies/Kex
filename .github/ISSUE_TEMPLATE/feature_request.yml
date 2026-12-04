@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement to Kex, the CLI, libraries or documentation
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kex preserves its existing syntax and public library interfaces. Please describe the problem before proposing the solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: Describe the behavior you want. Include example `.kx` code if relevant.
+      render: kex
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility
+      description: Would this change existing syntax, library names or CLI behavior?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

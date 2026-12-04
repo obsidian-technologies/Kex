@@ -69,11 +69,7 @@ fn need_array(args: &[KexValue], index: usize, who: &str) -> Result<Vec<KexValue
     }
 }
 
-fn need_object(
-    args: &[KexValue],
-    index: usize,
-    who: &str,
-) -> Result<KexObject, Signal> {
+fn need_object(args: &[KexValue], index: usize, who: &str) -> Result<KexObject, Signal> {
     match arg(args, index) {
         KexValue::Object(obj) => Ok(obj),
         other => Err(error(format!(
@@ -115,8 +111,7 @@ fn string_index(len: usize, raw: &KexValue, who: &str) -> Result<usize, Signal> 
     if n < 0.0 || n as usize >= len {
         return Err(error(format!(
             "{}(): index {} is out of bounds",
-            who,
-            n as i64
+            who, n as i64
         )));
     }
     Ok(n as usize)
@@ -233,9 +228,11 @@ fn base64_decode(text: &str) -> Result<Vec<u8>, Signal> {
     for chunk in clean.chunks(4) {
         let mut bits = 0u32;
         for byte in chunk {
-            let value = BASE64_ALPHABET.iter().position(|c| *c == *byte).ok_or_else(|| {
-                error("base64_decode() received an invalid character")
-            })? as u32;
+            let value = BASE64_ALPHABET
+                .iter()
+                .position(|c| *c == *byte)
+                .ok_or_else(|| error("base64_decode() received an invalid character"))?
+                as u32;
             bits = (bits << 6) | value;
         }
         let used = chunk.len();
@@ -299,13 +296,7 @@ fn date_parts(epoch_ms: f64) -> DateParts {
 fn iso_date(parts: &DateParts) -> String {
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        parts.year,
-        parts.month,
-        parts.day,
-        parts.hour,
-        parts.minute,
-        parts.second,
-        parts.millis
+        parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second, parts.millis
     )
 }
 
@@ -388,7 +379,9 @@ pub fn format_spec(value: &KexValue, spec: &str) -> String {
         "k" => value.type_name().to_string(),
         "s" => value.to_display(),
         "c" => match number {
-            Some(n) => char::from_u32(n as u32).map(|c| c.to_string()).unwrap_or_default(),
+            Some(n) => char::from_u32(n as u32)
+                .map(|c| c.to_string())
+                .unwrap_or_default(),
             None => value.to_display(),
         },
         other => {
@@ -405,12 +398,18 @@ pub fn format_spec(value: &KexValue, spec: &str) -> String {
     if spec.len() > 1 {
         let (align, width) = match spec.as_bytes().last().copied() {
             Some(b'>') | Some(b'<') | Some(b'^') => {
-                let width: String = spec[..spec.len() - 1].chars().filter(|c| c.is_ascii_digit()).collect();
+                let width: String = spec[..spec.len() - 1]
+                    .chars()
+                    .filter(|c| c.is_ascii_digit())
+                    .collect();
                 (spec.chars().last().unwrap(), width.parse::<usize>().ok())
             }
             _ => {
                 let digits: String = spec.chars().filter(|c| c.is_ascii_digit()).collect();
-                (if spec.starts_with('0') { '0' } else { '>' }, digits.parse::<usize>().ok())
+                (
+                    if spec.starts_with('0') { '0' } else { '>' },
+                    digits.parse::<usize>().ok(),
+                )
             }
         };
         if let Some(width) = width {
@@ -459,12 +458,16 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         let _ = writeln!(io::stderr(), "{}", arg(&a, 0).to_display());
         Ok(KexValue::Null)
     }),
-    ("write", "write a value to stdout without a newline", |_rt, a| {
-        let mut out = io::stdout();
-        let _ = out.write_all(arg(&a, 0).to_display().as_bytes());
-        let _ = out.flush();
-        Ok(KexValue::Null)
-    }),
+    (
+        "write",
+        "write a value to stdout without a newline",
+        |_rt, a| {
+            let mut out = io::stdout();
+            let _ = out.write_all(arg(&a, 0).to_display().as_bytes());
+            let _ = out.flush();
+            Ok(KexValue::Null)
+        },
+    ),
     ("input", "read one line from stdin", |_rt, a| {
         if let Some(prompt) = a.first() {
             let mut out = io::stdout();
@@ -473,21 +476,29 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(read_line())
     }),
-    ("readline", "read one line from stdin", |_rt, _a| Ok(read_line())),
-    ("readnumber", "read one line from stdin and parse it as a number", |_rt, _a| {
-        Ok(KexValue::Number(
-            read_line().to_display().trim().parse().unwrap_or(0.0),
-        ))
+    ("readline", "read one line from stdin", |_rt, _a| {
+        Ok(read_line())
     }),
+    (
+        "readnumber",
+        "read one line from stdin and parse it as a number",
+        |_rt, _a| {
+            Ok(KexValue::Number(
+                read_line().to_display().trim().parse().unwrap_or(0.0),
+            ))
+        },
+    ),
     ("clear", "clear the terminal", |_rt, _a| {
         let mut out = io::stdout();
         let _ = out.write_all(b"\x1b[2J\x1b[H");
         let _ = out.flush();
         Ok(KexValue::Null)
     }),
-    ("inspect", "return a quoted, recursive representation", |_rt, a| {
-        Ok(KexValue::String(arg(&a, 0).inspect()))
-    }),
+    (
+        "inspect",
+        "return a quoted, recursive representation",
+        |_rt, a| Ok(KexValue::String(arg(&a, 0).inspect())),
+    ),
     ("assert", "throw when the condition is falsy", |_rt, a| {
         if arg(&a, 0).is_truthy() {
             Ok(KexValue::Null)
@@ -507,25 +518,33 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
             other => Err(Signal::Error(other)),
         }
     }),
-    ("exit", "terminate the script with an exit code", |_rt, a| {
-        let code = match a.first() {
-            Some(v) => v.as_number().unwrap_or(0.0) as i32,
-            None => 0,
-        };
-        Err(Signal::Exit(code))
-    }),
+    (
+        "exit",
+        "terminate the script with an exit code",
+        |_rt, a| {
+            let code = match a.first() {
+                Some(v) => v.as_number().unwrap_or(0.0) as i32,
+                None => 0,
+            };
+            Err(Signal::Exit(code))
+        },
+    ),
     // ---- type helpers
-    ("type_of", "return the runtime type name of a value", |_rt, a| {
-        Ok(KexValue::string(arg(&a, 0).type_name()))
-    }),
+    (
+        "type_of",
+        "return the runtime type name of a value",
+        |_rt, a| Ok(KexValue::string(arg(&a, 0).type_name())),
+    ),
     ("is_null", "true when the value is null", |_rt, a| {
         Ok(KexValue::Boolean(matches!(arg(&a, 0), KexValue::Null)))
     }),
     ("to_str", "convert any value to a string", |_rt, a| {
         Ok(KexValue::string(arg(&a, 0).to_display()))
     }),
-    ("to_num", "convert any value to a number", |_rt, a| {
-        match arg(&a, 0) {
+    (
+        "to_num",
+        "convert any value to a number",
+        |_rt, a| match arg(&a, 0) {
             KexValue::Number(n) => Ok(KexValue::Number(n)),
             KexValue::Boolean(b) => Ok(KexValue::Number(if b { 1.0 } else { 0.0 })),
             KexValue::String(s) => s
@@ -534,8 +553,8 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
                 .map(KexValue::Number)
                 .map_err(|_| error(format!("cannot convert '{}' to a number", s))),
             other => Err(expected("a number", &other)),
-        }
-    }),
+        },
+    ),
     ("to_int", "truncate a number to an integer", |_rt, a| {
         Ok(KexValue::Number(need_num(&a, 0, "to_int")?.trunc()))
     }),
@@ -549,9 +568,11 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         Ok(KexValue::Boolean(arg(&a, 0) == arg(&a, 1)))
     }),
     ("clone", "copy a value", |_rt, a| Ok(arg(&a, 0))),
-    ("length", "length of a string, array, object or range", |_rt, a| {
-        Ok(KexValue::Number(length_of(&arg(&a, 0)) as f64))
-    }),
+    (
+        "length",
+        "length of a string, array, object or range",
+        |_rt, a| Ok(KexValue::Number(length_of(&arg(&a, 0)) as f64)),
+    ),
     // ---- strings
     ("upper", "uppercase a string", |_rt, a| {
         Ok(KexValue::string(need_str(&a, 0, "upper")?.to_uppercase()))
@@ -560,13 +581,17 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         Ok(KexValue::string(need_str(&a, 0, "lower")?.to_lowercase()))
     }),
     ("trim", "strip whitespace from both ends", |_rt, a| {
-        Ok(KexValue::string(need_str(&a, 0, "trim")?.trim().to_string()))
+        Ok(KexValue::string(
+            need_str(&a, 0, "trim")?.trim().to_string(),
+        ))
     }),
     ("split", "split a string on a separator", |_rt, a| {
         let text = need_str(&a, 0, "split")?;
         let sep = need_str(&a, 1, "split")?;
         let parts: Vec<KexValue> = if sep.is_empty() {
-            text.chars().map(|c| KexValue::string(c.to_string())).collect()
+            text.chars()
+                .map(|c| KexValue::string(c.to_string()))
+                .collect()
         } else {
             text.split(sep.as_str()).map(KexValue::string).collect()
         };
@@ -574,27 +599,34 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
     }),
     ("join", "join a list of values into a string", |_rt, a| {
         let items = need_array(&a, 0, "join")?;
-        let sep = a
-            .get(1)
-            .map(|v| v.to_display())
-            .unwrap_or_else(String::new);
+        let sep = a.get(1).map(|v| v.to_display()).unwrap_or_else(String::new);
         let rendered: Vec<String> = items.iter().map(|v| v.to_display()).collect();
         Ok(KexValue::string(rendered.join(&sep)))
     }),
-    ("replace", "replace every occurrence of a substring", |_rt, a| {
-        let text = need_str(&a, 0, "replace")?;
-        let from = need_str(&a, 1, "replace")?;
-        let to = need_str(&a, 2, "replace")?;
-        Ok(KexValue::string(text.replace(from.as_str(), to.as_str())))
-    }),
-    ("contains", "substring or membership test", |_rt, a| match arg(&a, 0) {
-        KexValue::String(text) => Ok(KexValue::Boolean(
-            text.contains(&need_str(&a, 1, "contains")?),
-        )),
-        KexValue::Array(items) => Ok(KexValue::Boolean(items.contains(&arg(&a, 1)))),
-        KexValue::Object(obj) => Ok(KexValue::Boolean(obj.get(&need_str(&a, 1, "contains")?).is_some())),
-        _ => Ok(KexValue::Boolean(false)),
-    }),
+    (
+        "replace",
+        "replace every occurrence of a substring",
+        |_rt, a| {
+            let text = need_str(&a, 0, "replace")?;
+            let from = need_str(&a, 1, "replace")?;
+            let to = need_str(&a, 2, "replace")?;
+            Ok(KexValue::string(text.replace(from.as_str(), to.as_str())))
+        },
+    ),
+    (
+        "contains",
+        "substring or membership test",
+        |_rt, a| match arg(&a, 0) {
+            KexValue::String(text) => Ok(KexValue::Boolean(
+                text.contains(&need_str(&a, 1, "contains")?),
+            )),
+            KexValue::Array(items) => Ok(KexValue::Boolean(items.contains(&arg(&a, 1)))),
+            KexValue::Object(obj) => Ok(KexValue::Boolean(
+                obj.get(&need_str(&a, 1, "contains")?).is_some(),
+            )),
+            _ => Ok(KexValue::Boolean(false)),
+        },
+    ),
     ("starts_with", "prefix test", |_rt, a| {
         Ok(KexValue::Boolean(
             need_str(&a, 0, "starts_with")?.starts_with(&need_str(&a, 1, "starts_with")?),
@@ -682,12 +714,18 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
             .map(|c| KexValue::string(c.to_string()))
             .unwrap_or(KexValue::String(String::new())))
     }),
-    ("chars", "split a string into an array of characters", |_rt, a| {
-        let text = need_str(&a, 0, "chars")?;
-        Ok(KexValue::Array(
-            text.chars().map(|c| KexValue::string(c.to_string())).collect(),
-        ))
-    }),
+    (
+        "chars",
+        "split a string into an array of characters",
+        |_rt, a| {
+            let text = need_str(&a, 0, "chars")?;
+            Ok(KexValue::Array(
+                text.chars()
+                    .map(|c| KexValue::string(c.to_string()))
+                    .collect(),
+            ))
+        },
+    ),
     ("reverse_str", "reverse a string", |_rt, a| {
         let mut chars = to_char_vec(&need_str(&a, 0, "reverse_str")?);
         chars.reverse();
@@ -705,7 +743,10 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         while text.chars().count() + filler.chars().count() < width {
             filler.push_str(&pad);
         }
-        let filler: String = filler.chars().take(width.saturating_sub(text.chars().count())).collect();
+        let filler: String = filler
+            .chars()
+            .take(width.saturating_sub(text.chars().count()))
+            .collect();
         Ok(KexValue::string(format!("{}{}", filler, text)))
     }),
     ("pad_end", "right pad a string", |_rt, a| {
@@ -753,9 +794,11 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::string(out))
     }),
-    ("is_empty", "true when a string, array or object has no items", |_rt, a| {
-        Ok(KexValue::Boolean(length_of(&arg(&a, 0)) == 0))
-    }),
+    (
+        "is_empty",
+        "true when a string, array or object has no items",
+        |_rt, a| Ok(KexValue::Boolean(length_of(&arg(&a, 0)) == 0)),
+    ),
     // ---- arrays
     ("push", "append to an array", |_rt, a| {
         let mut items = need_array(&a, 0, "push")?;
@@ -785,18 +828,22 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         need_array(&a, 0, "clear_array")?;
         Ok(KexValue::Array(Vec::new()))
     }),
-    ("reverse", "reverse an array or string", |_rt, a| match arg(&a, 0) {
-        KexValue::String(text) => {
-            let mut chars = to_char_vec(&text);
-            chars.reverse();
-            Ok(KexValue::string(from_char_vec(chars)))
-        }
-        KexValue::Array(mut items) => {
-            items.reverse();
-            Ok(KexValue::Array(items))
-        }
-        other => Err(expected("an array or string", &other)),
-    }),
+    (
+        "reverse",
+        "reverse an array or string",
+        |_rt, a| match arg(&a, 0) {
+            KexValue::String(text) => {
+                let mut chars = to_char_vec(&text);
+                chars.reverse();
+                Ok(KexValue::string(from_char_vec(chars)))
+            }
+            KexValue::Array(mut items) => {
+                items.reverse();
+                Ok(KexValue::Array(items))
+            }
+            other => Err(expected("an array or string", &other)),
+        },
+    ),
     ("sort", "sort an array ascending", |_rt, a| {
         let mut items = need_array(&a, 0, "sort")?;
         items.sort_by(|x, y| compare(x, y).unwrap_or(std::cmp::Ordering::Equal));
@@ -807,7 +854,10 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         let mut total = 0.0;
         for item in &items {
             total += item.as_number().ok_or_else(|| {
-                error(format!("sum() found a {} inside the array", item.type_name()))
+                error(format!(
+                    "sum() found a {} inside the array",
+                    item.type_name()
+                ))
             })?;
         }
         Ok(KexValue::Number(total))
@@ -833,17 +883,21 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::Array(out))
     }),
-    ("find", "first item satisfying a predicate function", |rt, a| {
-        let items = need_array(a.as_slice(), 0, "find")?;
-        let predicate = arg(&a, 1);
-        for item in items {
-            let verdict = rt.call_value(predicate.clone(), vec![item.clone()])?;
-            if verdict.is_truthy() {
-                return Ok(item);
+    (
+        "find",
+        "first item satisfying a predicate function",
+        |rt, a| {
+            let items = need_array(a.as_slice(), 0, "find")?;
+            let predicate = arg(&a, 1);
+            for item in items {
+                let verdict = rt.call_value(predicate.clone(), vec![item.clone()])?;
+                if verdict.is_truthy() {
+                    return Ok(item);
+                }
             }
-        }
-        Ok(KexValue::Null)
-    }),
+            Ok(KexValue::Null)
+        },
+    ),
     ("map", "transform every item with a function", |rt, a| {
         let items = need_array(a.as_slice(), 0, "map")?;
         let func = arg(&a, 1);
@@ -876,15 +930,21 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
     // ---- objects
     ("keys", "object keys as an array", |_rt, a| {
         let obj = need_object(&a, 0, "keys")?;
-        Ok(KexValue::Array(obj.keys().into_iter().map(KexValue::String).collect()))
+        Ok(KexValue::Array(
+            obj.keys().into_iter().map(KexValue::String).collect(),
+        ))
     }),
     ("values", "object values as an array", |_rt, a| {
         let obj = need_object(&a, 0, "values")?;
-        Ok(KexValue::Array(obj.entries.iter().map(|(_, v)| v.clone()).collect()))
+        Ok(KexValue::Array(
+            obj.entries.iter().map(|(_, v)| v.clone()).collect(),
+        ))
     }),
     ("has_key", "membership test for object keys", |_rt, a| {
         let obj = need_object(&a, 0, "has_key")?;
-        Ok(KexValue::Boolean(obj.get(&need_str(&a, 1, "has_key")?).is_some()))
+        Ok(KexValue::Boolean(
+            obj.get(&need_str(&a, 1, "has_key")?).is_some(),
+        ))
     }),
     ("remove_key", "delete a key from an object", |_rt, a| {
         let mut obj = need_object(&a, 0, "remove_key")?;
@@ -898,15 +958,19 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::Object(merged))
     }),
-    ("object", "build an object from key/value pairs", |_rt, a| {
-        let mut obj = KexObject::new();
-        let mut i = 0;
-        while i + 1 < a.len() {
-            obj.set(&a[i].to_display(), a[i + 1].clone());
-            i += 2;
-        }
-        Ok(KexValue::Object(obj))
-    }),
+    (
+        "object",
+        "build an object from key/value pairs",
+        |_rt, a| {
+            let mut obj = KexObject::new();
+            let mut i = 0;
+            while i + 1 < a.len() {
+                obj.set(&a[i].to_display(), a[i + 1].clone());
+                i += 2;
+            }
+            Ok(KexValue::Object(obj))
+        },
+    ),
     // ---- math
     ("abs", "absolute value", |_rt, a| {
         Ok(KexValue::Number(need_num(&a, 0, "abs")?.abs()))
@@ -940,16 +1004,26 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
     ("log10", "base 10 logarithm", |_rt, a| {
         Ok(KexValue::Number(need_num(&a, 0, "log10")?.log10()))
     }),
-    ("sin", "sine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "sin")?.sin()))),
-    ("cos", "cosine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "cos")?.cos()))),
-    ("tan", "tangent", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "tan")?.tan()))),
+    ("sin", "sine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "sin")?.sin()))
+    }),
+    ("cos", "cosine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "cos")?.cos()))
+    }),
+    ("tan", "tangent", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "tan")?.tan()))
+    }),
     ("atan2", "two argument arctangent", |_rt, a| {
         Ok(KexValue::Number(
             need_num(&a, 0, "atan2")?.atan2(need_num(&a, 1, "atan2")?),
         ))
     }),
-    ("pi", "the constant pi", |_rt, _a| Ok(KexValue::Number(std::f64::consts::PI))),
-    ("e", "the constant e", |_rt, _a| Ok(KexValue::Number(std::f64::consts::E))),
+    ("pi", "the constant pi", |_rt, _a| {
+        Ok(KexValue::Number(std::f64::consts::PI))
+    }),
+    ("e", "the constant e", |_rt, _a| {
+        Ok(KexValue::Number(std::f64::consts::E))
+    }),
     ("min", "smallest of the arguments", |_rt, a| {
         if a.is_empty() {
             return Ok(KexValue::Null);
@@ -992,34 +1066,37 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
             0.0
         }))
     }),
-    ("random", "random float, or an integer inside a range", |_rt, a| {
-        if a.is_empty() {
-            return Ok(KexValue::Number(pseudo_random()));
-        }
-        if a.len() == 1 {
-            let hi = need_num(&a, 0, "random")? as i64;
-            if hi <= 0 {
-                return Ok(KexValue::Number(0.0));
+    (
+        "random",
+        "random float, or an integer inside a range",
+        |_rt, a| {
+            if a.is_empty() {
+                return Ok(KexValue::Number(pseudo_random()));
             }
-            return Ok(KexValue::Number((pseudo_random() * hi as f64) as i64 as f64));
-        }
-        let lo = need_num(&a, 0, "random")? as i64;
-        let hi = need_num(&a, 1, "random")? as i64;
-        if hi <= lo {
-            return Ok(KexValue::Number(lo as f64));
-        }
-        Ok(KexValue::Number(
-            (lo + (pseudo_random() * ((hi - lo) as f64)) as i64) as f64,
-        ))
-    }),
+            if a.len() == 1 {
+                let hi = need_num(&a, 0, "random")? as i64;
+                if hi <= 0 {
+                    return Ok(KexValue::Number(0.0));
+                }
+                return Ok(KexValue::Number(
+                    (pseudo_random() * hi as f64) as i64 as f64,
+                ));
+            }
+            let lo = need_num(&a, 0, "random")? as i64;
+            let hi = need_num(&a, 1, "random")? as i64;
+            if hi <= lo {
+                return Ok(KexValue::Number(lo as f64));
+            }
+            Ok(KexValue::Number(
+                (lo + (pseudo_random() * ((hi - lo) as f64)) as i64) as f64,
+            ))
+        },
+    ),
     ("range", "build a range value", |_rt, a| {
         let start = need_num(&a, 0, "range")?;
         let end = need_num(&a, 1, "range")?;
         let step = a.get(2).and_then(|v| v.as_number()).unwrap_or(1.0);
-        let inclusive = a
-            .get(3)
-            .map(|v| v.is_truthy())
-            .unwrap_or(false);
+        let inclusive = a.get(3).map(|v| v.is_truthy()).unwrap_or(false);
         if step == 0.0 {
             return Err(error("range() needs a non zero step"));
         }
@@ -1039,122 +1116,196 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         ))
     }),
     // ---- json
-    ("json_parse", "parse JSON text into a Kex value", |_rt, a| {
-        let text = need_str(&a, 0, "json_parse")?;
-        Json::parse(&text)
-            .map(|j| json::to_value(&j))
-            .map_err(error)
-    }),
-    ("json_stringify", "turn a Kex value into compact JSON", |_rt, a| {
-        Ok(KexValue::string(json::from_value(&arg(&a, 0)).stringify()))
-    }),
-    ("json_pretty", "turn a Kex value into indented JSON", |_rt, a| {
-        fn indent(json: &Json, level: usize, out: &mut String) {
-            match json {
-                Json::Obj(entries) => {
-                    out.push('{');
-                    for (i, (key, value)) in entries.iter().enumerate() {
-                        if i > 0 { out.push(','); }
-                        out.push('\n');
-                        out.push_str(&"  ".repeat(level + 1));
-                        let mut quoted = String::new();
-                        quoted.push('"');
-                        for c in key.chars() {
-                            match c {
-                                '"' => quoted.push_str("\\\""),
-                                '\\' => quoted.push_str("\\\\"),
-                                _ => quoted.push(c),
+    (
+        "json_parse",
+        "parse JSON text into a Kex value",
+        |_rt, a| {
+            let text = need_str(&a, 0, "json_parse")?;
+            Json::parse(&text)
+                .map(|j| json::to_value(&j))
+                .map_err(error)
+        },
+    ),
+    (
+        "json_stringify",
+        "turn a Kex value into compact JSON",
+        |_rt, a| Ok(KexValue::string(json::from_value(&arg(&a, 0)).stringify())),
+    ),
+    (
+        "json_pretty",
+        "turn a Kex value into indented JSON",
+        |_rt, a| {
+            fn indent(json: &Json, level: usize, out: &mut String) {
+                match json {
+                    Json::Obj(entries) => {
+                        out.push('{');
+                        for (i, (key, value)) in entries.iter().enumerate() {
+                            if i > 0 {
+                                out.push(',');
                             }
+                            out.push('\n');
+                            out.push_str(&"  ".repeat(level + 1));
+                            let mut quoted = String::new();
+                            quoted.push('"');
+                            for c in key.chars() {
+                                match c {
+                                    '"' => quoted.push_str("\\\""),
+                                    '\\' => quoted.push_str("\\\\"),
+                                    _ => quoted.push(c),
+                                }
+                            }
+                            quoted.push('"');
+                            out.push_str(&quoted);
+                            out.push_str(": ");
+                            indent(value, level + 1, out);
                         }
-                        quoted.push('"');
-                        out.push_str(&quoted);
-                        out.push_str(": ");
-                        indent(value, level + 1, out);
-                    }
-                    out.push('\n');
-                    out.push_str(&"  ".repeat(level));
-                    out.push('}');
-                }
-                Json::Arr(items) => {
-                    out.push('[');
-                    for (i, value) in items.iter().enumerate() {
-                        if i > 0 { out.push(','); }
                         out.push('\n');
-                        out.push_str(&"  ".repeat(level + 1));
-                        indent(value, level + 1, out);
+                        out.push_str(&"  ".repeat(level));
+                        out.push('}');
                     }
-                    out.push('\n');
-                    out.push_str(&"  ".repeat(level));
-                    out.push(']');
+                    Json::Arr(items) => {
+                        out.push('[');
+                        for (i, value) in items.iter().enumerate() {
+                            if i > 0 {
+                                out.push(',');
+                            }
+                            out.push('\n');
+                            out.push_str(&"  ".repeat(level + 1));
+                            indent(value, level + 1, out);
+                        }
+                        out.push('\n');
+                        out.push_str(&"  ".repeat(level));
+                        out.push(']');
+                    }
+                    other => out.push_str(&other.stringify()),
                 }
-                other => out.push_str(&other.stringify()),
             }
-        }
-        let mut out = String::new();
-        indent(&json::from_value(&arg(&a, 0)), 0, &mut out);
-        Ok(KexValue::string(out))
-    }),
-    ("json_get", "read a dot separated path from parsed JSON", |_rt, a| {
-        let path = if a.len() > 1 { need_str(&a, 1, "json_get")? } else { String::new() };
-        Ok(lookup_path(&arg(&a, 0), &path))
-    }),
-    ("json_set", "set a dot separated path in parsed JSON", |_rt, a| {
-        let path = need_str(&a, 1, "json_set")?;
-        let mut root = arg(&a, 0);
-        let parts: Vec<&str> = path.split('.').filter(|p| !p.is_empty()).collect();
-        set_path(&mut root, &parts, arg(&a, 2));
-        Ok(root)
-    }),
-
+            let mut out = String::new();
+            indent(&json::from_value(&arg(&a, 0)), 0, &mut out);
+            Ok(KexValue::string(out))
+        },
+    ),
+    (
+        "json_get",
+        "read a dot separated path from parsed JSON",
+        |_rt, a| {
+            let path = if a.len() > 1 {
+                need_str(&a, 1, "json_get")?
+            } else {
+                String::new()
+            };
+            Ok(lookup_path(&arg(&a, 0), &path))
+        },
+    ),
+    (
+        "json_set",
+        "set a dot separated path in parsed JSON",
+        |_rt, a| {
+            let path = need_str(&a, 1, "json_set")?;
+            let mut root = arg(&a, 0);
+            let parts: Vec<&str> = path.split('.').filter(|p| !p.is_empty()).collect();
+            set_path(&mut root, &parts, arg(&a, 2));
+            Ok(root)
+        },
+    ),
     // ---- files and paths
     ("file_read", "read a UTF-8 file", |_rt, a| {
         let path = path_string(&a, 0, "file_read")?;
-        fs::read_to_string(&path).map(KexValue::string).map_err(|e| error(format!("file_read({}): {}", path, e)))
+        fs::read_to_string(&path)
+            .map(KexValue::string)
+            .map_err(|e| error(format!("file_read({}): {}", path, e)))
     }),
-    ("file_write", "write a UTF-8 file, replacing its contents", |_rt, a| {
-        let path = path_string(&a, 0, "file_write")?;
-        let text = need_str(&a, 1, "file_write")?;
-        fs::write(&path, text).map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_write({}): {}", path, e)))
-    }),
+    (
+        "file_write",
+        "write a UTF-8 file, replacing its contents",
+        |_rt, a| {
+            let path = path_string(&a, 0, "file_write")?;
+            let text = need_str(&a, 1, "file_write")?;
+            fs::write(&path, text)
+                .map(|_| KexValue::Boolean(true))
+                .map_err(|e| error(format!("file_write({}): {}", path, e)))
+        },
+    ),
     ("file_append", "append text to a UTF-8 file", |_rt, a| {
         use std::io::Write as _;
         let path = path_string(&a, 0, "file_append")?;
         let text = need_str(&a, 1, "file_append")?;
-        let mut file = fs::OpenOptions::new().create(true).append(true).open(&path)
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
             .map_err(|e| error(format!("file_append({}): {}", path, e)))?;
-        file.write_all(text.as_bytes()).map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_append({}): {}", path, e)))
+        file.write_all(text.as_bytes())
+            .map(|_| KexValue::Boolean(true))
+            .map_err(|e| error(format!("file_append({}): {}", path, e)))
     }),
-    ("file_exists", "true when a file or folder exists", |_rt, a| {
-        Ok(KexValue::Boolean(Path::new(&path_string(&a, 0, "file_exists")?).exists()))
-    }),
-    ("file_delete", "delete a file or an empty directory", |_rt, a| {
-        let path = path_string(&a, 0, "file_delete")?;
-        let result = if Path::new(&path).is_dir() { fs::remove_dir(&path) } else { fs::remove_file(&path) };
-        result.map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_delete({}): {}", path, e)))
-    }),
+    (
+        "file_exists",
+        "true when a file or folder exists",
+        |_rt, a| {
+            Ok(KexValue::Boolean(
+                Path::new(&path_string(&a, 0, "file_exists")?).exists(),
+            ))
+        },
+    ),
+    (
+        "file_delete",
+        "delete a file or an empty directory",
+        |_rt, a| {
+            let path = path_string(&a, 0, "file_delete")?;
+            let result = if Path::new(&path).is_dir() {
+                fs::remove_dir(&path)
+            } else {
+                fs::remove_file(&path)
+            };
+            result
+                .map(|_| KexValue::Boolean(true))
+                .map_err(|e| error(format!("file_delete({}): {}", path, e)))
+        },
+    ),
     ("file_copy", "copy a file", |_rt, a| {
         let from = path_string(&a, 0, "file_copy")?;
         let to = path_string(&a, 1, "file_copy")?;
-        fs::copy(&from, &to).map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_copy: {}", e)))
+        fs::copy(&from, &to)
+            .map(|_| KexValue::Boolean(true))
+            .map_err(|e| error(format!("file_copy: {}", e)))
     }),
     ("file_move", "move or rename a file", |_rt, a| {
         let from = path_string(&a, 0, "file_move")?;
         let to = path_string(&a, 1, "file_move")?;
-        fs::rename(&from, &to).map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_move: {}", e)))
+        fs::rename(&from, &to)
+            .map(|_| KexValue::Boolean(true))
+            .map_err(|e| error(format!("file_move: {}", e)))
     }),
-    ("file_list", "list the names inside a directory", |_rt, a| {
-        let path = path_string(&a, 0, "file_list")?;
-        let mut names: Vec<String> = fs::read_dir(&path)
-            .map_err(|e| error(format!("file_list({}): {}", path, e)))?
-            .filter_map(|entry| entry.ok().map(|e| e.file_name().to_string_lossy().to_string()))
-            .collect();
-        names.sort();
-        Ok(KexValue::Array(names.into_iter().map(KexValue::string).collect()))
-    }),
-    ("file_mkdir", "create a directory and its parents", |_rt, a| {
-        let path = path_string(&a, 0, "file_mkdir")?;
-        fs::create_dir_all(&path).map(|_| KexValue::Boolean(true)).map_err(|e| error(format!("file_mkdir({}): {}", path, e)))
-    }),
+    (
+        "file_list",
+        "list the names inside a directory",
+        |_rt, a| {
+            let path = path_string(&a, 0, "file_list")?;
+            let mut names: Vec<String> = fs::read_dir(&path)
+                .map_err(|e| error(format!("file_list({}): {}", path, e)))?
+                .filter_map(|entry| {
+                    entry
+                        .ok()
+                        .map(|e| e.file_name().to_string_lossy().to_string())
+                })
+                .collect();
+            names.sort();
+            Ok(KexValue::Array(
+                names.into_iter().map(KexValue::string).collect(),
+            ))
+        },
+    ),
+    (
+        "file_mkdir",
+        "create a directory and its parents",
+        |_rt, a| {
+            let path = path_string(&a, 0, "file_mkdir")?;
+            fs::create_dir_all(&path)
+                .map(|_| KexValue::Boolean(true))
+                .map_err(|e| error(format!("file_mkdir({}): {}", path, e)))
+        },
+    ),
     ("file_meta", "metadata about a file or folder", |_rt, a| {
         let path = path_string(&a, 0, "file_meta")?;
         let meta = fs::metadata(&path).map_err(|e| error(format!("file_meta({}): {}", path, e)))?;
@@ -1162,26 +1313,50 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         obj.set("size", KexValue::Number(meta.len() as f64));
         obj.set("is_file", KexValue::Boolean(meta.is_file()));
         obj.set("is_dir", KexValue::Boolean(meta.is_dir()));
-        let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0);
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as f64)
+            .unwrap_or(0.0);
         obj.set("modified", KexValue::Number(modified));
         Ok(KexValue::Object(obj))
     }),
     ("file_name", "final component of a path", |_rt, a| {
         let path = path_string(&a, 0, "file_name")?;
-        Ok(KexValue::string(Path::new(&path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()))
+        Ok(KexValue::string(
+            Path::new(&path)
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        ))
     }),
-    ("file_ext", "extension of a path, without the dot", |_rt, a| {
-        let path = path_string(&a, 0, "file_ext")?;
-        Ok(KexValue::string(Path::new(&path).extension().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()))
-    }),
+    (
+        "file_ext",
+        "extension of a path, without the dot",
+        |_rt, a| {
+            let path = path_string(&a, 0, "file_ext")?;
+            Ok(KexValue::string(
+                Path::new(&path)
+                    .extension()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+            ))
+        },
+    ),
     ("file_dir", "parent directory of a path", |_rt, a| {
         let path = path_string(&a, 0, "file_dir")?;
-        Ok(KexValue::string(Path::new(&path).parent().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()))
+        Ok(KexValue::string(
+            Path::new(&path)
+                .parent()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        ))
     }),
     ("path_join", "join path components", |_rt, a| {
         let mut out = std::path::PathBuf::new();
         for value in &a {
-            out.push(path_string(&[value.clone()], 0, "path_join")?);
+            out.push(path_string(std::slice::from_ref(value), 0, "path_join")?);
         }
         Ok(KexValue::string(out.to_string_lossy().to_string()))
     }),
@@ -1193,11 +1368,17 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
             .map_err(|e| error(format!("path_abs: {}", e)))
     }),
     ("cwd", "current working directory", |_rt, _a| {
-        Ok(KexValue::string(std::env::current_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()))
+        Ok(KexValue::string(
+            std::env::current_dir()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        ))
     }),
     ("env_get", "read an environment variable", |_rt, a| {
         let name = need_str(&a, 0, "env_get")?;
-        Ok(std::env::var(name).map(KexValue::string).unwrap_or_else(|_| arg(&a, 1)))
+        Ok(std::env::var(name)
+            .map(KexValue::string)
+            .unwrap_or_else(|_| arg(&a, 1)))
     }),
     ("env_set", "set an environment variable", |_rt, a| {
         let name = need_str(&a, 0, "env_set")?;
@@ -1205,7 +1386,6 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         std::env::set_var(name, value);
         Ok(KexValue::Boolean(true))
     }),
-
     // ---- strings, extended
     ("title", "capitalise every word", |_rt, a| {
         let text = need_str(&a, 0, "title")?;
@@ -1213,7 +1393,11 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         let mut capital = true;
         for c in text.chars() {
             if c.is_alphanumeric() {
-                if capital { out.extend(c.to_uppercase()); } else { out.extend(c.to_lowercase()); }
+                if capital {
+                    out.extend(c.to_uppercase());
+                } else {
+                    out.extend(c.to_lowercase());
+                }
                 capital = false;
             } else {
                 out.push(c);
@@ -1224,8 +1408,16 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
     }),
     ("slug", "make a URL safe slug", |_rt, a| {
         let text = need_str(&a, 0, "slug")?.to_lowercase();
-        let out: String = text.chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-        Ok(KexValue::string(out.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-")))
+        let out: String = text
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { '-' })
+            .collect();
+        Ok(KexValue::string(
+            out.split('-')
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("-"),
+        ))
     }),
     ("camel", "convert text to camelCase", |_rt, a| {
         let words = words_of(&need_str(&a, 0, "camel")?);
@@ -1242,50 +1434,100 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         Ok(KexValue::string(out))
     }),
     ("snake", "convert text to snake_case", |_rt, a| {
-        Ok(KexValue::string(words_of(&need_str(&a, 0, "snake")?).join("_").to_lowercase()))
+        Ok(KexValue::string(
+            words_of(&need_str(&a, 0, "snake")?)
+                .join("_")
+                .to_lowercase(),
+        ))
     }),
     ("kebab", "convert text to kebab-case", |_rt, a| {
-        Ok(KexValue::string(words_of(&need_str(&a, 0, "kebab")?).join("-").to_lowercase()))
+        Ok(KexValue::string(
+            words_of(&need_str(&a, 0, "kebab")?)
+                .join("-")
+                .to_lowercase(),
+        ))
     }),
     ("trim_start", "trim whitespace from the start", |_rt, a| {
-        Ok(KexValue::string(need_str(&a, 0, "trim_start")?.trim_start().to_string()))
+        Ok(KexValue::string(
+            need_str(&a, 0, "trim_start")?.trim_start().to_string(),
+        ))
     }),
     ("trim_end", "trim whitespace from the end", |_rt, a| {
-        Ok(KexValue::string(need_str(&a, 0, "trim_end")?.trim_end().to_string()))
+        Ok(KexValue::string(
+            need_str(&a, 0, "trim_end")?.trim_end().to_string(),
+        ))
     }),
-    ("replace_all", "replace every occurrence of a substring", |_rt, a| {
-        let text = need_str(&a, 0, "replace_all")?;
-        let from = need_str(&a, 1, "replace_all")?;
-        let to = arg(&a, 2).to_display();
-        Ok(KexValue::string(text.replace(&from, &to)))
-    }),
+    (
+        "replace_all",
+        "replace every occurrence of a substring",
+        |_rt, a| {
+            let text = need_str(&a, 0, "replace_all")?;
+            let from = need_str(&a, 1, "replace_all")?;
+            let to = arg(&a, 2).to_display();
+            Ok(KexValue::string(text.replace(&from, &to)))
+        },
+    ),
     ("split_lines", "split text into lines", |_rt, a| {
         let text = need_str(&a, 0, "split_lines")?;
-        Ok(KexValue::Array(text.lines().map(|line| KexValue::string(line)).collect()))
+        Ok(KexValue::Array(
+            text.lines().map(KexValue::string).collect(),
+        ))
     }),
     ("count_of", "count occurrences of a substring", |_rt, a| {
         let text = need_str(&a, 0, "count_of")?;
         let needle = need_str(&a, 1, "count_of")?;
-        Ok(KexValue::Number(if needle.is_empty() { 0.0 } else { text.matches(&needle).count() as f64 }))
+        Ok(KexValue::Number(if needle.is_empty() {
+            0.0
+        } else {
+            text.matches(&needle).count() as f64
+        }))
     }),
-    ("is_alpha", "true when text contains only letters", |_rt, a| {
-        let text = need_str(&a, 0, "is_alpha")?;
-        Ok(KexValue::Boolean(!text.is_empty() && text.chars().all(|c| c.is_alphabetic())))
-    }),
-    ("is_digit", "true when text contains only digits", |_rt, a| {
-        let text = need_str(&a, 0, "is_digit")?;
-        Ok(KexValue::Boolean(!text.is_empty() && text.chars().all(|c| c.is_ascii_digit())))
-    }),
-    ("is_alnum", "true when text contains only letters and digits", |_rt, a| {
-        let text = need_str(&a, 0, "is_alnum")?;
-        Ok(KexValue::Boolean(!text.is_empty() && text.chars().all(|c| c.is_alphanumeric())))
-    }),
-    ("is_space", "true when text is empty or all whitespace", |_rt, a| {
-        Ok(KexValue::Boolean(need_str(&a, 0, "is_space")?.chars().all(|c| c.is_whitespace())))
-    }),
-    ("quote", "wrap text in double quotes with escapes", |_rt, a| {
-        Ok(KexValue::string(escape_string(&arg(&a, 0).to_display())))
-    }),
+    (
+        "is_alpha",
+        "true when text contains only letters",
+        |_rt, a| {
+            let text = need_str(&a, 0, "is_alpha")?;
+            Ok(KexValue::Boolean(
+                !text.is_empty() && text.chars().all(|c| c.is_alphabetic()),
+            ))
+        },
+    ),
+    (
+        "is_digit",
+        "true when text contains only digits",
+        |_rt, a| {
+            let text = need_str(&a, 0, "is_digit")?;
+            Ok(KexValue::Boolean(
+                !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()),
+            ))
+        },
+    ),
+    (
+        "is_alnum",
+        "true when text contains only letters and digits",
+        |_rt, a| {
+            let text = need_str(&a, 0, "is_alnum")?;
+            Ok(KexValue::Boolean(
+                !text.is_empty() && text.chars().all(|c| c.is_alphanumeric()),
+            ))
+        },
+    ),
+    (
+        "is_space",
+        "true when text is empty or all whitespace",
+        |_rt, a| {
+            Ok(KexValue::Boolean(
+                need_str(&a, 0, "is_space")?
+                    .chars()
+                    .all(|c| c.is_whitespace()),
+            ))
+        },
+    ),
+    (
+        "quote",
+        "wrap text in double quotes with escapes",
+        |_rt, a| Ok(KexValue::string(escape_string(&arg(&a, 0).to_display()))),
+    ),
     ("unquote", "remove matching outer quotes", |_rt, a| {
         let text = need_str(&a, 0, "unquote")?;
         let trimmed = text.trim();
@@ -1299,7 +1541,6 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         };
         Ok(KexValue::string(inner))
     }),
-
     // ---- arrays, extended
     ("concat", "join two or more arrays", |_rt, a| {
         let mut out = Vec::new();
@@ -1320,7 +1561,9 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
             } else {
                 true
             };
-            if keep { total += 1.0; }
+            if keep {
+                total += 1.0;
+            }
         }
         Ok(KexValue::Number(total))
     }),
@@ -1359,7 +1602,9 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         let key_fn = arg(&a, 1);
         let mut obj = KexObject::new();
         for item in &items {
-            let key = rt.call_value(key_fn.clone(), vec![item.clone()])?.to_display();
+            let key = rt
+                .call_value(key_fn.clone(), vec![item.clone()])?
+                .to_display();
             let mut group = match obj.get(&key) {
                 Some(KexValue::Array(group)) => group.clone(),
                 _ => Vec::new(),
@@ -1378,12 +1623,23 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::Array(out))
     }),
-    ("chunk", "split an array into fixed size chunks", |_rt, a| {
-        let items = need_array(&a, 0, "chunk")?;
-        let size = need_num(&a, 1, "chunk")? as usize;
-        if size == 0 { return Err(error("chunk() needs a positive size")); }
-        Ok(KexValue::Array(items.chunks(size).map(|c| KexValue::Array(c.to_vec())).collect()))
-    }),
+    (
+        "chunk",
+        "split an array into fixed size chunks",
+        |_rt, a| {
+            let items = need_array(&a, 0, "chunk")?;
+            let size = need_num(&a, 1, "chunk")? as usize;
+            if size == 0 {
+                return Err(error("chunk() needs a positive size"));
+            }
+            Ok(KexValue::Array(
+                items
+                    .chunks(size)
+                    .map(|c| KexValue::Array(c.to_vec()))
+                    .collect(),
+            ))
+        },
+    ),
     ("take", "first n items", |_rt, a| {
         let items = need_array(&a, 0, "take")?;
         let n = need_num(&a, 1, "take")?.max(0.0) as usize;
@@ -1394,24 +1650,38 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         let n = need_num(&a, 1, "drop")?.max(0.0) as usize;
         Ok(KexValue::Array(items.into_iter().skip(n).collect()))
     }),
-    ("first", "first item of an array", |_rt, a| Ok(arg(&need_array(&a, 0, "first")?, 0))),
+    ("first", "first item of an array", |_rt, a| {
+        Ok(arg(&need_array(&a, 0, "first")?, 0))
+    }),
     ("last", "last item of an array", |_rt, a| {
         let items = need_array(&a, 0, "last")?;
         Ok(items.last().cloned().unwrap_or(KexValue::Null))
     }),
     ("avg", "arithmetic mean of an array", |_rt, a| {
         let items = need_array(&a, 0, "avg")?;
-        if items.is_empty() { return Ok(KexValue::Number(0.0)); }
+        if items.is_empty() {
+            return Ok(KexValue::Number(0.0));
+        }
         let total: f64 = items.iter().filter_map(|v| v.as_number()).sum();
         Ok(KexValue::Number(total / items.len() as f64))
     }),
     ("min_of", "smallest numeric value in an array", |_rt, a| {
         let items = need_array(&a, 0, "min_of")?;
-        Ok(KexValue::Number(items.iter().filter_map(|v| v.as_number()).fold(f64::INFINITY, f64::min)))
+        Ok(KexValue::Number(
+            items
+                .iter()
+                .filter_map(|v| v.as_number())
+                .fold(f64::INFINITY, f64::min),
+        ))
     }),
     ("max_of", "largest numeric value in an array", |_rt, a| {
         let items = need_array(&a, 0, "max_of")?;
-        Ok(KexValue::Number(items.iter().filter_map(|v| v.as_number()).fold(f64::NEG_INFINITY, f64::max)))
+        Ok(KexValue::Number(
+            items
+                .iter()
+                .filter_map(|v| v.as_number())
+                .fold(f64::NEG_INFINITY, f64::max),
+        ))
     }),
     ("shuffle", "randomly reorder an array", |_rt, a| {
         let mut items = need_array(&a, 0, "shuffle")?;
@@ -1421,26 +1691,36 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::Array(items))
     }),
-
     // ---- objects, extended
-    ("entries", "an object as an array of [key, value] pairs", |_rt, a| {
-        let obj = need_object(&a, 0, "entries")?;
-        Ok(KexValue::Array(obj.entries.into_iter().map(|(k, v)| {
-            KexValue::Array(vec![KexValue::string(k), v])
-        }).collect()))
-    }),
-    ("from_entries", "build an object from [key, value] pairs", |_rt, a| {
-        let items = need_array(&a, 0, "from_entries")?;
-        let mut obj = KexObject::new();
-        for item in items {
-            if let KexValue::Array(pair) = item {
-                if pair.len() >= 2 {
-                    obj.set(&pair[0].to_display(), pair[1].clone());
+    (
+        "entries",
+        "an object as an array of [key, value] pairs",
+        |_rt, a| {
+            let obj = need_object(&a, 0, "entries")?;
+            Ok(KexValue::Array(
+                obj.entries
+                    .into_iter()
+                    .map(|(k, v)| KexValue::Array(vec![KexValue::string(k), v]))
+                    .collect(),
+            ))
+        },
+    ),
+    (
+        "from_entries",
+        "build an object from [key, value] pairs",
+        |_rt, a| {
+            let items = need_array(&a, 0, "from_entries")?;
+            let mut obj = KexObject::new();
+            for item in items {
+                if let KexValue::Array(pair) = item {
+                    if pair.len() >= 2 {
+                        obj.set(&pair[0].to_display(), pair[1].clone());
+                    }
                 }
             }
-        }
-        Ok(KexValue::Object(obj))
-    }),
+            Ok(KexValue::Object(obj))
+        },
+    ),
     ("pick", "keep only the named keys", |_rt, a| {
         let obj = need_object(&a, 0, "pick")?;
         let mut out = KexObject::new();
@@ -1458,14 +1738,18 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         }
         Ok(KexValue::Object(obj))
     }),
-    ("invert", "swap the keys and values of an object", |_rt, a| {
-        let obj = need_object(&a, 0, "invert")?;
-        let mut out = KexObject::new();
-        for (key, value) in obj.entries {
-            out.set(&value.to_display(), KexValue::string(key));
-        }
-        Ok(KexValue::Object(out))
-    }),
+    (
+        "invert",
+        "swap the keys and values of an object",
+        |_rt, a| {
+            let obj = need_object(&a, 0, "invert")?;
+            let mut out = KexObject::new();
+            for (key, value) in obj.entries {
+                out.set(&value.to_display(), KexValue::string(key));
+            }
+            Ok(KexValue::Object(out))
+        },
+    ),
     ("deep_get", "read a dot separated path", |_rt, a| {
         let path = need_str(&a, 1, "deep_get")?;
         Ok(lookup_path(&arg(&a, 0), &path))
@@ -1477,104 +1761,177 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         set_path(&mut root, &parts, arg(&a, 2));
         Ok(root)
     }),
-
     // ---- math, extended
-    ("atan", "inverse tangent", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "atan")?.atan()))),
-    ("sinh", "hyperbolic sine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "sinh")?.sinh()))),
-    ("cosh", "hyperbolic cosine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "cosh")?.cosh()))),
-    ("tanh", "hyperbolic tangent", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "tanh")?.tanh()))),
-    ("asinh", "inverse hyperbolic sine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "asinh")?.asinh()))),
-    ("acosh", "inverse hyperbolic cosine", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "acosh")?.acosh()))),
-    ("atanh", "inverse hyperbolic tangent", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "atanh")?.atanh()))),
-    ("hypot", "length of the hypotenuse", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "hypot")?.hypot(need_num(&a, 1, "hypot")?)))),
-    ("cbrt", "cube root", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "cbrt")?.cbrt()))),
-    ("trunc", "truncate towards zero", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "trunc")?.trunc()))),
-    ("degrees", "radians to degrees", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "degrees")?.to_degrees()))),
-    ("radians", "degrees to radians", |_rt, a| Ok(KexValue::Number(need_num(&a, 0, "radians")?.to_radians()))),
+    ("atan", "inverse tangent", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "atan")?.atan()))
+    }),
+    ("sinh", "hyperbolic sine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "sinh")?.sinh()))
+    }),
+    ("cosh", "hyperbolic cosine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "cosh")?.cosh()))
+    }),
+    ("tanh", "hyperbolic tangent", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "tanh")?.tanh()))
+    }),
+    ("asinh", "inverse hyperbolic sine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "asinh")?.asinh()))
+    }),
+    ("acosh", "inverse hyperbolic cosine", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "acosh")?.acosh()))
+    }),
+    ("atanh", "inverse hyperbolic tangent", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "atanh")?.atanh()))
+    }),
+    ("hypot", "length of the hypotenuse", |_rt, a| {
+        Ok(KexValue::Number(
+            need_num(&a, 0, "hypot")?.hypot(need_num(&a, 1, "hypot")?),
+        ))
+    }),
+    ("cbrt", "cube root", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "cbrt")?.cbrt()))
+    }),
+    ("trunc", "truncate towards zero", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "trunc")?.trunc()))
+    }),
+    ("degrees", "radians to degrees", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "degrees")?.to_degrees()))
+    }),
+    ("radians", "degrees to radians", |_rt, a| {
+        Ok(KexValue::Number(need_num(&a, 0, "radians")?.to_radians()))
+    }),
     ("log_base", "logarithm with an explicit base", |_rt, a| {
-        Ok(KexValue::Number(need_num(&a, 0, "log_base")?.log(need_num(&a, 1, "log_base")?)))
+        Ok(KexValue::Number(
+            need_num(&a, 0, "log_base")?.log(need_num(&a, 1, "log_base")?),
+        ))
     }),
-    ("round_to", "round to a number of decimal places", |_rt, a| {
-        let value = need_num(&a, 0, "round_to")?;
-        let digits = need_num(&a, 1, "round_to")? as i32;
-        let factor = 10f64.powi(digits);
-        Ok(KexValue::Number((value * factor).round() / factor))
-    }),
+    (
+        "round_to",
+        "round to a number of decimal places",
+        |_rt, a| {
+            let value = need_num(&a, 0, "round_to")?;
+            let digits = need_num(&a, 1, "round_to")? as i32;
+            let factor = 10f64.powi(digits);
+            Ok(KexValue::Number((value * factor).round() / factor))
+        },
+    ),
     ("gcd", "greatest common divisor", |_rt, a| {
         let mut x = need_num(&a, 0, "gcd")?.abs() as i64;
         let mut y = need_num(&a, 1, "gcd")?.abs() as i64;
-        while y != 0 { let r = x % y; x = y; y = r; }
+        while y != 0 {
+            let r = x % y;
+            x = y;
+            y = r;
+        }
         Ok(KexValue::Number(x as f64))
     }),
     ("lcm", "least common multiple", |_rt, a| {
         let x = need_num(&a, 0, "lcm")?.abs() as i64;
         let y = need_num(&a, 1, "lcm")?.abs() as i64;
-        let mut a = x; let mut b = y;
-        while b != 0 { let r = a % b; a = b; b = r; }
+        let mut a = x;
+        let mut b = y;
+        while b != 0 {
+            let r = a % b;
+            a = b;
+            b = r;
+        }
         Ok(KexValue::Number((x / a.max(1) * y) as f64))
     }),
-    ("factorial", "factorial of a non negative integer", |_rt, a| {
-        let n = need_num(&a, 0, "factorial")? as u64;
-        if n > 20 { return Err(error("factorial() is limited to 20")); }
-        let mut out = 1u64;
-        for i in 2..=n { out = out.saturating_mul(i); }
-        Ok(KexValue::Number(out as f64))
-    }),
+    (
+        "factorial",
+        "factorial of a non negative integer",
+        |_rt, a| {
+            let n = need_num(&a, 0, "factorial")? as u64;
+            if n > 20 {
+                return Err(error("factorial() is limited to 20"));
+            }
+            let mut out = 1u64;
+            for i in 2..=n {
+                out = out.saturating_mul(i);
+            }
+            Ok(KexValue::Number(out as f64))
+        },
+    ),
     ("is_nan", "true when a value is NaN", |_rt, a| {
-        Ok(KexValue::Boolean(arg(&a, 0).as_number().map(|n| n.is_nan()).unwrap_or(false)))
+        Ok(KexValue::Boolean(
+            arg(&a, 0).as_number().map(|n| n.is_nan()).unwrap_or(false),
+        ))
     }),
     ("is_infinite", "true when a value is infinite", |_rt, a| {
-        Ok(KexValue::Boolean(arg(&a, 0).as_number().map(|n| n.is_infinite()).unwrap_or(false)))
+        Ok(KexValue::Boolean(
+            arg(&a, 0)
+                .as_number()
+                .map(|n| n.is_infinite())
+                .unwrap_or(false),
+        ))
     }),
-
     // ---- time and dates
-    ("sleep", "pause execution for a number of milliseconds", |_rt, a| {
-        let ms = need_num(&a, 0, "sleep")?.max(0.0) as u64;
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-        Ok(KexValue::Boolean(true))
-    }),
-    ("date_now", "current UTC date and time as an object", |_rt, a| {
-        let ms = if a.is_empty() {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
-        } else {
-            need_num(&a, 0, "date_now")?
-        };
-        let p = date_parts(ms);
-        let mut obj = KexObject::new();
-        obj.set("year", KexValue::Number(p.year as f64));
-        obj.set("month", KexValue::Number(p.month as f64));
-        obj.set("day", KexValue::Number(p.day as f64));
-        obj.set("hour", KexValue::Number(p.hour as f64));
-        obj.set("minute", KexValue::Number(p.minute as f64));
-        obj.set("second", KexValue::Number(p.second as f64));
-        obj.set("millis", KexValue::Number(p.millis as f64));
-        obj.set("weekday", KexValue::Number(p.weekday as f64));
-        obj.set("epoch", KexValue::Number(p.epoch));
-        obj.set("iso", KexValue::string(iso_date(&p)));
-        Ok(KexValue::Object(obj))
-    }),
+    (
+        "sleep",
+        "pause execution for a number of milliseconds",
+        |_rt, a| {
+            let ms = need_num(&a, 0, "sleep")?.max(0.0) as u64;
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            Ok(KexValue::Boolean(true))
+        },
+    ),
+    (
+        "date_now",
+        "current UTC date and time as an object",
+        |_rt, a| {
+            let ms = if a.is_empty() {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as f64)
+                    .unwrap_or(0.0)
+            } else {
+                need_num(&a, 0, "date_now")?
+            };
+            let p = date_parts(ms);
+            let mut obj = KexObject::new();
+            obj.set("year", KexValue::Number(p.year as f64));
+            obj.set("month", KexValue::Number(p.month as f64));
+            obj.set("day", KexValue::Number(p.day as f64));
+            obj.set("hour", KexValue::Number(p.hour as f64));
+            obj.set("minute", KexValue::Number(p.minute as f64));
+            obj.set("second", KexValue::Number(p.second as f64));
+            obj.set("millis", KexValue::Number(p.millis as f64));
+            obj.set("weekday", KexValue::Number(p.weekday as f64));
+            obj.set("epoch", KexValue::Number(p.epoch));
+            obj.set("iso", KexValue::string(iso_date(&p)));
+            Ok(KexValue::Object(obj))
+        },
+    ),
     ("date_iso", "ISO 8601 UTC timestamp", |_rt, a| {
         let ms = if a.is_empty() {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
-        } else { need_num(&a, 0, "date_iso")? };
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as f64)
+                .unwrap_or(0.0)
+        } else {
+            need_num(&a, 0, "date_iso")?
+        };
         Ok(KexValue::string(iso_date(&date_parts(ms))))
     }),
-    ("date_format", "format a timestamp (YYYY MM DD HH mm ss SSS)", |_rt, a| {
-        let ms = need_num(&a, 0, "date_format")?;
-        let pattern = need_str(&a, 1, "date_format")?;
-        let p = date_parts(ms);
-        let out = pattern
-            .replace("YYYY", &format!("{:04}", p.year))
-            .replace("YY", &format!("{:02}", p.year.rem_euclid(100)))
-            .replace("MM", &format!("{:02}", p.month))
-            .replace("DD", &format!("{:02}", p.day))
-            .replace("HH", &format!("{:02}", p.hour))
-            .replace("mm", &format!("{:02}", p.minute))
-            .replace("ss", &format!("{:02}", p.second))
-            .replace("SSS", &format!("{:03}", p.millis));
-        Ok(KexValue::string(out))
-    }),
-
+    (
+        "date_format",
+        "format a timestamp (YYYY MM DD HH mm ss SSS)",
+        |_rt, a| {
+            let ms = need_num(&a, 0, "date_format")?;
+            let pattern = need_str(&a, 1, "date_format")?;
+            let p = date_parts(ms);
+            let out = pattern
+                .replace("YYYY", &format!("{:04}", p.year))
+                .replace("YY", &format!("{:02}", p.year.rem_euclid(100)))
+                .replace("MM", &format!("{:02}", p.month))
+                .replace("DD", &format!("{:02}", p.day))
+                .replace("HH", &format!("{:02}", p.hour))
+                .replace("mm", &format!("{:02}", p.minute))
+                .replace("ss", &format!("{:02}", p.second))
+                .replace("SSS", &format!("{:03}", p.millis));
+            Ok(KexValue::string(out))
+        },
+    ),
     // ---- utilities
     ("base64_encode", "encode text as base64", |_rt, a| {
         let text = need_str(&a, 0, "base64_encode")?;
@@ -1582,63 +1939,85 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
     }),
     ("base64_decode", "decode base64 text", |_rt, a| {
         let text = need_str(&a, 0, "base64_decode")?;
-        base64_decode(&text).map(|bytes| KexValue::string(String::from_utf8_lossy(&bytes).to_string()))
+        base64_decode(&text)
+            .map(|bytes| KexValue::string(String::from_utf8_lossy(&bytes).to_string()))
     }),
-    ("uuid", "generate a version 4 UUID", |_rt, _a| Ok(KexValue::string(make_uuid()))),
+    ("uuid", "generate a version 4 UUID", |_rt, _a| {
+        Ok(KexValue::string(make_uuid()))
+    }),
     ("hash", "stable 64 bit FNV-1a hash as hex", |_rt, a| {
-        Ok(KexValue::string(format!("{:016x}", fnv1a64(&arg(&a, 0).to_display()))))
+        Ok(KexValue::string(format!(
+            "{:016x}",
+            fnv1a64(&arg(&a, 0).to_display())
+        )))
     }),
-
     // ---- magicwand native desktop apps
-    ("winapp_ready", "true when native Windows apps are available", |rt, a| {
-        crate::winapp::ready(rt, a)
-    }),
-    ("winapp_new", "create a native window and return its id", |rt, a| {
-        crate::winapp::new_window(rt, a)
-    }),
+    (
+        "winapp_ready",
+        "true when native Windows apps are available",
+        |rt, a| crate::winapp::ready(rt, a),
+    ),
+    (
+        "winapp_new",
+        "create a native window and return its id",
+        |rt, a| crate::winapp::new_window(rt, a),
+    ),
     ("winapp_label", "add a text label to a window", |rt, a| {
         crate::winapp::label(rt, a)
     }),
     ("winapp_button", "add a push button to a window", |rt, a| {
         crate::winapp::button(rt, a)
     }),
-    ("winapp_field", "add a single line text field to a window", |rt, a| {
-        crate::winapp::field(rt, a)
-    }),
-    ("winapp_multiline", "add a multiline text box to a window", |rt, a| {
-        crate::winapp::multiline(rt, a)
-    }),
+    (
+        "winapp_field",
+        "add a single line text field to a window",
+        |rt, a| crate::winapp::field(rt, a),
+    ),
+    (
+        "winapp_multiline",
+        "add a multiline text box to a window",
+        |rt, a| crate::winapp::multiline(rt, a),
+    ),
     ("winapp_checkbox", "add a checkbox to a window", |rt, a| {
         crate::winapp::checkbox(rt, a)
     }),
     ("winapp_group", "add a group box to a window", |rt, a| {
         crate::winapp::group(rt, a)
     }),
-    ("winapp_on", "register a click handler for a control", |rt, a| {
-        crate::winapp::on_click(rt, a)
-    }),
-    ("winapp_set_text", "set the text of a control or window", |rt, a| {
-        crate::winapp::set_text(rt, a)
-    }),
-    ("winapp_get_text", "read the text of a control or window", |rt, a| {
-        crate::winapp::get_text(rt, a)
-    }),
+    (
+        "winapp_on",
+        "register a click handler for a control",
+        |rt, a| crate::winapp::on_click(rt, a),
+    ),
+    (
+        "winapp_set_text",
+        "set the text of a control or window",
+        |rt, a| crate::winapp::set_text(rt, a),
+    ),
+    (
+        "winapp_get_text",
+        "read the text of a control or window",
+        |rt, a| crate::winapp::get_text(rt, a),
+    ),
     ("winapp_set_title", "set a window title", |rt, a| {
         crate::winapp::set_title(rt, a)
     }),
-    ("winapp_show", "show a window without starting its loop", |rt, a| {
-        crate::winapp::show(rt, a)
-    }),
-    ("winapp_run", "show a window and run its message loop", |rt, a| {
-        crate::winapp::run(rt, a)
-    }),
+    (
+        "winapp_show",
+        "show a window without starting its loop",
+        |rt, a| crate::winapp::show(rt, a),
+    ),
+    (
+        "winapp_run",
+        "show a window and run its message loop",
+        |rt, a| crate::winapp::run(rt, a),
+    ),
     ("winapp_close", "close a window", |rt, a| {
         crate::winapp::close(rt, a)
     }),
     ("winapp_message", "open a native message box", |rt, a| {
         crate::winapp::message(rt, a)
     }),
-
     // ---- host bridge
     ("host", "call a kexco host function", |rt, a| {
         let name = match a.first() {
@@ -1648,14 +2027,16 @@ pub static BUILTINS: &[(&str, &str, BuiltinImpl)] = &[
         };
         match &mut rt.host {
             Some(bridge) => bridge.call(&name, &a[1..]).map_err(error),
-            None => Err(error(format!(
-                "no host bridge is attached; run 'kex pack install kexco' first"
-            ))),
+            None => Err(error(
+                "no host bridge is attached; run 'kex pack install kexco' first",
+            )),
         }
     }),
-    ("host_ready", "true when a host bridge is available", |rt, _a| {
-        Ok(KexValue::Boolean(rt.host.is_some()))
-    }),
+    (
+        "host_ready",
+        "true when a host bridge is available",
+        |rt, _a| Ok(KexValue::Boolean(rt.host.is_some())),
+    ),
     ("host_env", "name of the detected host runtime", |rt, _a| {
         Ok(KexValue::string(
             rt.host.as_ref().map(|h| h.runtime_name()).unwrap_or("none"),
@@ -1668,7 +2049,7 @@ fn pseudo_random() -> f64 {
     use std::cell::Cell;
     use std::time::{SystemTime, UNIX_EPOCH};
     thread_local! {
-        static SEED: Cell<u64> = Cell::new(0);
+        static SEED: Cell<u64> = const { Cell::new(0) };
     }
     SEED.with(|seed| {
         let mut s = seed.get();

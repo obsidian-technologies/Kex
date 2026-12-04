@@ -82,8 +82,8 @@ mod fallback {
     }
 
     define_stubs!(
-        new_window, label, button, field, multiline, checkbox, group, on_click, set_text,
-        get_text, set_title, show, run, close, message,
+        new_window, label, button, field, multiline, checkbox, group, on_click, set_text, get_text,
+        set_title, show, run, close, message,
     );
 }
 
@@ -283,9 +283,8 @@ mod platform {
             if state.font.is_null() {
                 let face = wide("Segoe UI");
                 unsafe {
-                    state.font = CreateFontW(
-                        -16, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.as_ptr(),
-                    );
+                    state.font =
+                        CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.as_ptr());
                 }
             }
             state.font
@@ -460,12 +459,7 @@ mod platform {
     }
 
     pub fn field(_rt: &mut Runtime, args: Vec<KexValue>) -> Result<KexValue, Signal> {
-        create_control(
-            &args,
-            "EDIT",
-            WS_BORDER | ES_AUTOHSCROLL,
-            "winapp_field",
-        )
+        create_control(&args, "EDIT", WS_BORDER | ES_AUTOHSCROLL, "winapp_field")
     }
 
     pub fn multiline(_rt: &mut Runtime, args: Vec<KexValue>) -> Result<KexValue, Signal> {
@@ -580,8 +574,7 @@ mod platform {
                 let Some(control) = next else {
                     break;
                 };
-                let handler =
-                    STATE.with(|state| state.borrow().handlers.get(&control).cloned());
+                let handler = STATE.with(|state| state.borrow().handlers.get(&control).cloned());
                 if let Some(handler) = handler {
                     rt.call_value(handler, Vec::new())?;
                 }
@@ -607,10 +600,7 @@ mod platform {
     pub fn close(_rt: &mut Runtime, args: Vec<KexValue>) -> Result<KexValue, Signal> {
         let id = need_id(&args, 0, "winapp_close")?;
         let Some(hwnd) = STATE.with(|state| state.borrow().windows.get(&id).copied()) else {
-            return Err(error(format!(
-                "winapp_close: window {} does not exist",
-                id
-            )));
+            return Err(error(format!("winapp_close: window {} does not exist", id)));
         };
         unsafe {
             DestroyWindow(hwnd);

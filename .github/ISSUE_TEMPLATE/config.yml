@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/obsidian-technologies
+    about: Browse the organization README and repository documentation.
+  - name: Security report
+    url: https://github.com/obsidian-technologies
+    about: Please report security-sensitive issues privately. See SECURITY.md.

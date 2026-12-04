@@ -60,7 +60,11 @@ impl HostBridge {
         let parsed = Json::parse(response.trim())
             .map_err(|e| format!("host bridge sent invalid JSON: {}", e))?;
 
-        if parsed.get("ok").map(|v| *v == Json::Bool(false)).unwrap_or(false) {
+        if parsed
+            .get("ok")
+            .map(|v| *v == Json::Bool(false))
+            .unwrap_or(false)
+        {
             let message = parsed
                 .get("error")
                 .and_then(|v| v.as_str())
@@ -68,9 +72,7 @@ impl HostBridge {
                 .to_string();
             return Err(message);
         }
-        Ok(decode_value(
-            parsed.get("value").unwrap_or(&Json::Null),
-        ))
+        Ok(decode_value(parsed.get("value").unwrap_or(&Json::Null)))
     }
 
     pub fn runtime_name(&self) -> &str {
@@ -129,11 +131,7 @@ fn clean_path(path: &Path) -> PathBuf {
 fn spawn_host(script: &Path) -> Option<HostBridge> {
     let script = clean_path(script);
     let script = script.as_path();
-    let runtime = if cfg!(target_os = "windows") {
-        "node"
-    } else {
-        "node"
-    };
+    let runtime = "node";
 
     let mut command = Command::new(runtime);
     command
@@ -189,12 +187,24 @@ pub fn encode_value(value: &KexValue) -> Json {
             ("k".into(), Json::Str("o".into())),
             (
                 "v".into(),
-                Json::Obj(obj.entries.iter().map(|(k, v)| (k.clone(), encode_value(v))).collect()),
+                Json::Obj(
+                    obj.entries
+                        .iter()
+                        .map(|(k, v)| (k.clone(), encode_value(v)))
+                        .collect(),
+                ),
             ),
         ]),
         KexValue::Range(r) => Json::Obj(vec![
             ("k".into(), Json::Str("r".into())),
-            ("v".into(), Json::Arr(vec![Json::Num(r.start), Json::Num(r.end), Json::Num(r.step)])),
+            (
+                "v".into(),
+                Json::Arr(vec![
+                    Json::Num(r.start),
+                    Json::Num(r.end),
+                    Json::Num(r.step),
+                ]),
+            ),
         ]),
         KexValue::Error(msg) => Json::Obj(vec![
             ("k".into(), Json::Str("e".into())),

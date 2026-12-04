@@ -2,12 +2,12 @@ use crate::ast::*;
 use crate::builtins;
 use crate::error::{expected, frame_get, new_frame, throw, Env, Signal};
 use crate::host::HostBridge;
-use crate::lexer::{KexError, LexResult};
 use crate::lexer::Lexer;
+use crate::lexer::{KexError, LexResult};
 use crate::parser::Parser;
 use crate::value::*;
-use std::cmp::Ordering;
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
@@ -139,7 +139,10 @@ impl Runtime {
     fn exec_statement(&mut self, stmt: Statement) -> Result<Option<KexValue>, Signal> {
         match stmt {
             Statement::Let {
-                name, init, mutable, ..
+                name,
+                init,
+                mutable,
+                ..
             } => {
                 let value = match init {
                     Some(expr) => self.eval_expr(&expr)?,
@@ -156,7 +159,9 @@ impl Runtime {
                 let value = self.eval_expr(&value)?;
                 self.decl_var(&name, value.clone());
                 if let Some(frame) = self.env.last() {
-                    frame.borrow_mut().insert(format!("__export_{}", name), value);
+                    frame
+                        .borrow_mut()
+                        .insert(format!("__export_{}", name), value);
                 }
                 Ok(None)
             }
@@ -210,7 +215,10 @@ impl Runtime {
             }
 
             Statement::Incr {
-                target, delta, line, ..
+                target,
+                delta,
+                line,
+                ..
             } => {
                 let current = self.eval_target(&target)?;
                 let updated = match current.as_number() {
@@ -281,8 +289,10 @@ impl Runtime {
                 let mut guard: u64 = 0;
                 while self.eval_expr(&cond)?.is_truthy() {
                     guard += 1;
-                    if guard % 1024 == 0 && guard > 10_000_000 {
-                        return Err(crate::error::error("while loop exceeded 10,000,000 iterations"));
+                    if guard.is_multiple_of(1024) && guard > 10_000_000 {
+                        return Err(crate::error::error(
+                            "while loop exceeded 10,000,000 iterations",
+                        ));
                     }
                     match self.exec_loop_body(body.clone())? {
                         Step::Leave(v) => return Ok(Some(v)),
@@ -410,7 +420,9 @@ impl Runtime {
                 }));
                 // allow recursion: the closure can see itself
                 if let Some(frame) = handle.borrow().env.last().cloned() {
-                    frame.borrow_mut().insert(name.clone(), KexValue::Func(handle.clone()));
+                    frame
+                        .borrow_mut()
+                        .insert(name.clone(), KexValue::Func(handle.clone()));
                 }
                 self.decl_var(&name, KexValue::Func(handle));
                 Ok(None)
@@ -481,9 +493,9 @@ impl Runtime {
 
         match mode {
             SysMode::Spawn => {
-                let status = cmd.status().map_err(|e| {
-                    crate::error::error(format!("syscall failed: {}", e))
-                })?;
+                let status = cmd
+                    .status()
+                    .map_err(|e| crate::error::error(format!("syscall failed: {}", e)))?;
                 Ok(Some(KexValue::Number(status.code().unwrap_or(0) as f64)))
             }
             SysMode::Code => {
@@ -531,7 +543,9 @@ impl Runtime {
         let mut container = self.eval_expr(&base)?;
         match &mut container {
             KexValue::Array(items) => {
-                let idx = index.as_index().ok_or_else(|| expected("a whole number", &index))?;
+                let idx = index
+                    .as_index()
+                    .ok_or_else(|| expected("a whole number", &index))?;
                 if idx >= items.len() {
                     items.push(value);
                 } else {
@@ -540,7 +554,9 @@ impl Runtime {
                 self.write_back(base, container)
             }
             KexValue::String(text) => {
-                let idx = index.as_index().ok_or_else(|| expected("a whole number", &index))?;
+                let idx = index
+                    .as_index()
+                    .ok_or_else(|| expected("a whole number", &index))?;
                 let chars: Vec<char> = text.chars().collect();
                 if idx >= chars.len() {
                     return Err(crate::error::error(format!(
@@ -566,9 +582,7 @@ impl Runtime {
                 obj.set(&key, value);
                 self.write_back(base, container)
             }
-            KexValue::Null => {
-                self.write_back(base, KexValue::Array(vec![value]))
-            }
+            KexValue::Null => self.write_back(base, KexValue::Array(vec![value])),
             other => Err(crate::error::error(format!(
                 "cannot index-assign into a {}",
                 other.type_name()
@@ -580,7 +594,10 @@ impl Runtime {
     fn member_value(&self, receiver: &KexValue, name: &str) -> Option<KexValue> {
         match receiver {
             KexValue::Object(obj) => obj.get(name).cloned(),
-            KexValue::Array(items) => name.parse::<usize>().ok().and_then(|i| items.get(i).cloned()),
+            KexValue::Array(items) => name
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| items.get(i).cloned()),
             _ => None,
         }
     }
@@ -665,7 +682,9 @@ impl Runtime {
             },
             KexValue::String(text) => {
                 let chars: Vec<char> = text.chars().collect();
-                let i = key.as_index().ok_or_else(|| expected("a whole number", key))?;
+                let i = key
+                    .as_index()
+                    .ok_or_else(|| expected("a whole number", key))?;
                 Ok(chars
                     .get(i)
                     .map(|c| KexValue::String(c.to_string()))
@@ -680,7 +699,9 @@ impl Runtime {
                 Ok(obj.get(&k).cloned().unwrap_or(KexValue::Null))
             }
             KexValue::Range(r) => {
-                let i = key.as_index().ok_or_else(|| expected("a whole number", key))?;
+                let i = key
+                    .as_index()
+                    .ok_or_else(|| expected("a whole number", key))?;
                 Ok(r.to_array().get(i).cloned().unwrap_or(KexValue::Null))
             }
             KexValue::Null => Ok(KexValue::Null),
@@ -697,9 +718,10 @@ impl Runtime {
         match value {
             KexValue::Array(items) => Ok(items.clone()),
             KexValue::Object(obj) => Ok(obj.keys().into_iter().map(KexValue::String).collect()),
-            KexValue::String(text) => {
-                Ok(text.chars().map(|c| KexValue::String(c.to_string())).collect())
-            }
+            KexValue::String(text) => Ok(text
+                .chars()
+                .map(|c| KexValue::String(c.to_string()))
+                .collect()),
             KexValue::Range(r) => Ok(r.to_array()),
             KexValue::Null => Ok(Vec::new()),
             KexValue::Number(n) => Ok((0..*n as i64).map(|i| KexValue::Number(i as f64)).collect()),
@@ -763,8 +785,7 @@ impl Runtime {
                     KexValue::Array(items) => {
                         let s = s.unwrap_or(0);
                         let e = self.eval_optional_index(end)?;
-                        let slice: Vec<KexValue> = items[s.min(items.len())..e]
-                            .to_vec();
+                        let slice: Vec<KexValue> = items[s.min(items.len())..e].to_vec();
                         Ok(KexValue::Array(slice))
                     }
                     KexValue::String(text) => {
@@ -780,7 +801,9 @@ impl Runtime {
                         let all = r.to_array();
                         let s = s.unwrap_or(0);
                         let e = self.eval_optional_index(end)?;
-                        Ok(KexValue::Array(all[s.min(all.len())..e.min(all.len())].to_vec()))
+                        Ok(KexValue::Array(
+                            all[s.min(all.len())..e.min(all.len())].to_vec(),
+                        ))
                     }
                     other => Err(crate::error::error(format!(
                         "cannot slice a {}",
@@ -797,11 +820,11 @@ impl Runtime {
                         .ok()
                         .and_then(|i| items.get(i).cloned())
                         .unwrap_or(KexValue::Null)),
-                    KexValue::String(text) => {
-                        Ok(text.chars().nth(key.parse::<usize>().unwrap_or(usize::MAX)).map(|c| {
-                            KexValue::String(c.to_string())
-                        }).unwrap_or(KexValue::Null))
-                    }
+                    KexValue::String(text) => Ok(text
+                        .chars()
+                        .nth(key.parse::<usize>().unwrap_or(usize::MAX))
+                        .map(|c| KexValue::String(c.to_string()))
+                        .unwrap_or(KexValue::Null)),
                     KexValue::Null => Ok(KexValue::Null),
                     other => Err(crate::error::error(format!(
                         "cannot read '.{}' from a {}",
@@ -839,10 +862,7 @@ impl Runtime {
                         KexValue::Boolean(b) => Ok(KexValue::Number(if b { -1.0 } else { 0.0 })),
                         KexValue::String(s) => match s.trim().parse::<f64>() {
                             Ok(n) => Ok(KexValue::Number(-n)),
-                            Err(_) => Err(crate::error::error(format!(
-                                "cannot negate '{}'",
-                                s
-                            ))),
+                            Err(_) => Err(crate::error::error(format!("cannot negate '{}'", s))),
                         },
                         other => Err(crate::error::error(format!(
                             "cannot negate a {}",
@@ -872,12 +892,14 @@ impl Runtime {
                 }
             }
             Expr::Range(start, end, inclusive, step) => {
-                let s = self.eval_expr(start)?.as_number().ok_or_else(|| {
-                    crate::error::error("range start must be a number")
-                })?;
-                let e = self.eval_expr(end)?.as_number().ok_or_else(|| {
-                    crate::error::error("range end must be a number")
-                })?;
+                let s = self
+                    .eval_expr(start)?
+                    .as_number()
+                    .ok_or_else(|| crate::error::error("range start must be a number"))?;
+                let e = self
+                    .eval_expr(end)?
+                    .as_number()
+                    .ok_or_else(|| crate::error::error("range end must be a number"))?;
                 let st = match step {
                     Some(expr) => {
                         let value = self.eval_expr(expr)?;
@@ -910,7 +932,9 @@ impl Runtime {
                     env: self.env.clone(),
                 }));
                 if let Some(frame) = handle.borrow().env.last().cloned() {
-                    frame.borrow_mut().insert(name.clone(), KexValue::Func(handle.clone()));
+                    frame
+                        .borrow_mut()
+                        .insert(name.clone(), KexValue::Func(handle.clone()));
                 }
                 Ok(KexValue::Func(handle))
             }
@@ -930,7 +954,7 @@ impl Runtime {
                 }
                 let result = builtins::call_method(self, name, argv)?;
                 if is_mutating_method(name) {
-                    if let Some(target) = receiver.clone().to_assign_target() {
+                    if let Some(target) = receiver.clone().into_assign_target() {
                         self.store(target, result.clone())?;
                     }
                 }
@@ -942,12 +966,8 @@ impl Runtime {
                         let delta = self.eval_expr(&args[1])?;
                         let target = match &args[0] {
                             Expr::Var(v) => AssignTarget::Name(v.clone()),
-                            Expr::Index(b, i) => {
-                                AssignTarget::Index((**b).clone(), (**i).clone())
-                            }
-                            Expr::Member(b, k) => {
-                                AssignTarget::Member((**b).clone(), k.clone())
-                            }
+                            Expr::Index(b, i) => AssignTarget::Index((**b).clone(), (**i).clone()),
+                            Expr::Member(b, k) => AssignTarget::Member((**b).clone(), k.clone()),
                             other => {
                                 return Err(crate::error::error(format!(
                                     "cannot increment {}",
@@ -992,11 +1012,7 @@ impl Runtime {
         }
     }
 
-    pub fn invoke(
-        &mut self,
-        callee: &Expr,
-        args: Vec<KexValue>,
-    ) -> Result<KexValue, Signal> {
+    pub fn invoke(&mut self, callee: &Expr, args: Vec<KexValue>) -> Result<KexValue, Signal> {
         let target = self.eval_expr(callee)?;
         self.call_value(target, args)
     }
@@ -1031,7 +1047,7 @@ impl Runtime {
                 self.env.push(new_frame());
                 if let Some(frame) = self.env.last() {
                     let mut slot = frame.borrow_mut();
-                    for (param, value) in params.iter().zip(args.into_iter()) {
+                    for (param, value) in params.iter().zip(args) {
                         slot.insert(param.clone(), value);
                     }
                 }
@@ -1061,12 +1077,7 @@ impl Runtime {
         }
     }
 
-    pub fn binary_values(
-        &self,
-        op: BinOp,
-        l: &KexValue,
-        r: &KexValue,
-    ) -> Result<KexValue, Signal> {
+    pub fn binary_values(&self, op: BinOp, l: &KexValue, r: &KexValue) -> Result<KexValue, Signal> {
         Ok(match op {
             BinOp::Add => match (l, r) {
                 (KexValue::Number(a), KexValue::Number(b)) => KexValue::Number(a + b),
@@ -1157,7 +1168,11 @@ impl Runtime {
             return Ok(None);
         }
         let source = fs::read_to_string(&resolved).map_err(|e| {
-            crate::error::error(format!("cannot read module '{}': {}", resolved.display(), e))
+            crate::error::error(format!(
+                "cannot read module '{}': {}",
+                resolved.display(),
+                e
+            ))
         })?;
 
         let ast = compile(&source)?;
@@ -1173,7 +1188,13 @@ impl Runtime {
         let published: Vec<(String, KexValue)> = self
             .env
             .pop()
-            .map(|frame| frame.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .map(|frame| {
+                frame
+                    .borrow()
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect()
+            })
             .unwrap_or_default();
 
         // publish everything the module declared into the importing scope
@@ -1195,13 +1216,17 @@ impl Runtime {
         let mut roots: Vec<PathBuf> = vec![self.script_dir.clone()];
 
         for ancestor in self.script_dir.ancestors().skip(1) {
-            if ancestor.file_name().is_none() { break; }
+            if ancestor.file_name().is_none() {
+                break;
+            }
             roots.push(ancestor.to_path_buf());
         }
         if let Ok(current) = std::env::current_dir() {
             roots.push(current.clone());
             for ancestor in current.ancestors().skip(1) {
-                if ancestor.file_name().is_none() { break; }
+                if ancestor.file_name().is_none() {
+                    break;
+                }
                 roots.push(ancestor.to_path_buf());
             }
         }
@@ -1224,7 +1249,6 @@ impl Runtime {
         }
         candidates.into_iter().find(|c| c.is_file())
     }
-
 }
 
 fn is_mutating_method(name: &str) -> bool {
@@ -1298,9 +1322,7 @@ pub fn cast_value(value: KexValue, target: &str) -> Result<KexValue, Signal> {
                 Ok(n) => Ok(KexValue::Number(n)),
                 Err(_) if target == "int" => match s.trim().parse::<i64>() {
                     Ok(n) => Ok(KexValue::Number(n as f64)),
-                    Err(_) => {
-                        Err(crate::error::error(format!("cannot cast '{}' to int", s)))
-                    }
+                    Err(_) => Err(crate::error::error(format!("cannot cast '{}' to int", s))),
                 },
                 Err(_) => Err(crate::error::error(format!("cannot cast '{}' to num", s))),
             },
@@ -1331,6 +1353,9 @@ pub fn cast_value(value: KexValue, target: &str) -> Result<KexValue, Signal> {
             }
         })),
         "any" => Ok(value),
-        other => Err(crate::error::error(format!("unknown cast target '{}'", other))),
+        other => Err(crate::error::error(format!(
+            "unknown cast target '{}'",
+            other
+        ))),
     }
 }

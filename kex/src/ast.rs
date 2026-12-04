@@ -133,7 +133,7 @@ impl Expr {
     }
 
     /// Reinterprets a parsed expression as an assignment target.
-    pub fn to_assign_target(self) -> Option<AssignTarget> {
+    pub fn into_assign_target(self) -> Option<AssignTarget> {
         match self {
             Expr::Var(name) => Some(AssignTarget::Name(name)),
             Expr::Member(base, key) => Some(AssignTarget::Member(*base, key)),
@@ -303,7 +303,8 @@ impl AssignTarget {
             AssignTarget::Index(_, _) => "indexed value".to_string(),
             AssignTarget::Member(_, key) => key.clone(),
         }
-    }}
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct SwitchCase {

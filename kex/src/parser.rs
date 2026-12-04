@@ -78,7 +78,10 @@ impl Parser {
                 self.advance();
                 Ok(name)
             }
-            _ => self.err(format!("expected an identifier, found {}", tok.kind.describe())),
+            _ => self.err(format!(
+                "expected an identifier, found {}",
+                tok.kind.describe()
+            )),
         }
     }
 
@@ -147,7 +150,9 @@ impl Parser {
                 self.advance();
                 self.eat_semicolon();
                 Ok(Statement::KxOut {
-                    args: vec![Expr::Literal(KexValue::String("\u{1b}[2J\u{1b}[H".to_string()))],
+                    args: vec![Expr::Literal(KexValue::String(
+                        "\u{1b}[2J\u{1b}[H".to_string(),
+                    ))],
                     stream: OutStream::Stdout,
                     newline: false,
                     line,
@@ -225,7 +230,11 @@ impl Parser {
                     }
                 }
                 self.expect(TokenKind::RBrace)?;
-                Ok(Statement::Switch { subject, cases, line })
+                Ok(Statement::Switch {
+                    subject,
+                    cases,
+                    line,
+                })
             }
 
             TokenKind::Break => {
@@ -379,9 +388,7 @@ impl Parser {
         let mut body = Vec::new();
         loop {
             match self.peek_kind() {
-                TokenKind::Case | TokenKind::Default | TokenKind::RBrace | TokenKind::Eof => {
-                    break
-                }
+                TokenKind::Case | TokenKind::Default | TokenKind::RBrace | TokenKind::Eof => break,
                 _ => body.push(self.parse_statement()?),
             }
         }
@@ -427,11 +434,7 @@ impl Parser {
     }
 
     /// Shared tail of `x => ...`, `(a, b) => ...` and `() => ...`.
-    fn parse_arrow_body(
-        &mut self,
-        name: &str,
-        params: Vec<String>,
-    ) -> LexResult<Expr> {
+    fn parse_arrow_body(&mut self, name: &str, params: Vec<String>) -> LexResult<Expr> {
         self.expect(TokenKind::FatArrow)?;
         let line = self.peek().line;
         let body = if self.at(&TokenKind::LBrace) {
@@ -439,12 +442,16 @@ impl Parser {
         } else {
             // an expression body returns its value
             let value = self.parse_expr()?;
-            vec![Statement::Return { value: Some(value), line }]
+            vec![Statement::Return {
+                value: Some(value),
+                line,
+            }]
         };
         Ok(Expr::AnonFn(name.to_string(), params, body))
     }
 
-    fn parse_param_list(&mut self) -> LexResult<Vec<String>> {        self.expect(TokenKind::LParen)?;
+    fn parse_param_list(&mut self) -> LexResult<Vec<String>> {
+        self.expect(TokenKind::LParen)?;
         let mut params = Vec::new();
         while !self.at(&TokenKind::RParen) {
             params.push(self.expect_ident()?);
@@ -502,7 +509,8 @@ impl Parser {
         };
         self.expect(TokenKind::Semicolon)?;
 
-        let step = if self.at(&TokenKind::LBrace) || (parenthesised && self.at(&TokenKind::RParen)) {
+        let step = if self.at(&TokenKind::LBrace) || (parenthesised && self.at(&TokenKind::RParen))
+        {
             None
         } else {
             let step_line = self.line();
@@ -627,7 +635,11 @@ impl Parser {
                 self.eat_semicolon();
                 Ok(Statement::Incr {
                     target: AssignTarget::Name(name),
-                    delta: if next == TokenKind::PlusPlus { 1.0 } else { -1.0 },
+                    delta: if next == TokenKind::PlusPlus {
+                        1.0
+                    } else {
+                        -1.0
+                    },
                     line,
                 })
             }
@@ -647,9 +659,9 @@ impl Parser {
                         | TokenKind::AndAssign
                         | TokenKind::OrAssign
                         | TokenKind::CoalesceAssign
-                 ) {
+                ) {
                     let op_kind = self.advance().kind;
-                    let target = match expr.to_assign_target() {
+                    let target = match expr.into_assign_target() {
                         Some(target) => target,
                         None => return self.err("cannot assign to this expression"),
                     };
@@ -977,7 +989,11 @@ impl Parser {
                     }
                 }
                 TokenKind::PlusPlus | TokenKind::MinusMinus => {
-                    let delta = if self.at(&TokenKind::PlusPlus) { 1.0 } else { -1.0 };
+                    let delta = if self.at(&TokenKind::PlusPlus) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
                     self.advance();
                     let line = self.line();
                     expr = Expr::Call(
@@ -1008,26 +1024,26 @@ impl Parser {
     }
 
     fn is_expr_start(&self) -> bool {
-        match self.peek_kind() {
+        matches!(
+            self.peek_kind(),
             TokenKind::Number(_)
-            | TokenKind::Str(_)
-            | TokenKind::StrTemplate(_)
-            | TokenKind::Identifier(_)
-            | TokenKind::True
-            | TokenKind::False
-            | TokenKind::Null
-            | TokenKind::LParen
-            | TokenKind::LBracket
-            | TokenKind::LBrace
-            | TokenKind::Minus
-            | TokenKind::Bang
-            | TokenKind::Tilde
-            | TokenKind::Len
-            | TokenKind::Cast
-            | TokenKind::Fn
-            | TokenKind::FatArrow => true,
-            _ => false,
-        }
+                | TokenKind::Str(_)
+                | TokenKind::StrTemplate(_)
+                | TokenKind::Identifier(_)
+                | TokenKind::True
+                | TokenKind::False
+                | TokenKind::Null
+                | TokenKind::LParen
+                | TokenKind::LBracket
+                | TokenKind::LBrace
+                | TokenKind::Minus
+                | TokenKind::Bang
+                | TokenKind::Tilde
+                | TokenKind::Len
+                | TokenKind::Cast
+                | TokenKind::Fn
+                | TokenKind::FatArrow
+        )
     }
 
     fn parse_primary(&mut self) -> LexResult<Expr> {
@@ -1086,19 +1102,22 @@ impl Parser {
                 self.advance();
                 if self.eat(&TokenKind::LParen) {
                     let args = self.parse_args()?;
-                    return Ok(Expr::Call(
-                        Box::new(Expr::Var("random".to_string())),
-                        args,
-                    ));
+                    return Ok(Expr::Call(Box::new(Expr::Var("random".to_string())), args));
                 }
-                Ok(Expr::Call(Box::new(Expr::Var("random".to_string())), Vec::new()))
+                Ok(Expr::Call(
+                    Box::new(Expr::Var("random".to_string())),
+                    Vec::new(),
+                ))
             }
             TokenKind::Now => {
                 self.advance();
                 if self.eat(&TokenKind::LParen) {
                     let _ = self.parse_args()?;
                 }
-                Ok(Expr::Call(Box::new(Expr::Var("now".to_string())), Vec::new()))
+                Ok(Expr::Call(
+                    Box::new(Expr::Var("now".to_string())),
+                    Vec::new(),
+                ))
             }
             TokenKind::Fn => {
                 self.advance();
