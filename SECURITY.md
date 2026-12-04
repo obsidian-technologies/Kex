@@ -4,7 +4,7 @@
 
 Please do not open a public issue for security-sensitive reports. Use GitHub's
 private vulnerability reporting for the repository, or contact the maintainers
-at `contact@obsidian-technology.dev`.
+at `abbatoot905@gmail.com`.
 
 Include:
 
